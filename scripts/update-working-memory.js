@@ -7,7 +7,11 @@ const path = require('path');
 
 const ltm = process.argv[2] === '--ltm';
 if (ltm) process.argv.splice(2, 1);
-const WM_PATH = path.join(__dirname, '..', '.claude', 'memory', ltm ? 'long-term-memory.json' : 'working-memory.json');
+const MEM_DIR = path.join(__dirname, '..', '.claude', 'memory');
+// WM_PATH / LTM_PATH override the files (used by scripts/dry-run.js and tests)
+const WM_PATH = ltm
+  ? process.env.LTM_PATH ?? path.join(MEM_DIR, 'long-term-memory.json')
+  : process.env.WM_PATH ?? path.join(MEM_DIR, 'working-memory.json');
 
 function deepMerge(target, source) {
   const result = { ...target };

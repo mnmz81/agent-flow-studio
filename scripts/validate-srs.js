@@ -66,7 +66,8 @@ function validateSrs(text) {
   const scope = (get('scopeBoundary') ?? '').match(NOT_BINARY);
   if (scope) errors.push(`scopeBoundary: "${scope[0]}" — every item is In or Out`);
 
-  const risky = text.replace(/^## riskTags[\s\S]*?(?=^## )/m, '').match(HIGH_RISK);
+  // Skip the riskTags section and the userStories header row ("| id | role | want | soThat |"): "role" there is a column name
+  const risky = text.replace(/^## riskTags[\s\S]*?(?=^## )/m, '').replace(/^\|\s*id\s*\|\s*role\s*\|.*$/gim, '').match(HIGH_RISK);
   if (risky && !/risk:high/.test(get('riskTags') ?? '')) {
     warnings.push(`riskTags: mentions "${risky[0]}" but has no risk:high — confirm it is not auth/payments/migration/deletion/roles/PII`);
   }

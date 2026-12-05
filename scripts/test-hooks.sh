@@ -267,6 +267,8 @@ srs_() {
 # bad <name> <sed expression>: a copy of the valid SRS with one defect
 bad() { sed -E "$2" "$TMP/srs.md" > "$TMP/$1.md"; }
 srs_ 0 'valid SRS passes' "$TMP/srs.md"
+out=$(node scripts/validate-srs.js scripts/dry-run/feat-dryrun.md 2>&1)
+case $out in *WARN*) echo "FAIL  srs: the userStories 'role' column header raises no risk warning: $out"; fail=1;; *) echo "PASS  srs: the userStories 'role' column header raises no risk warning";; esac
 bad no-risk-section '/^## riskRegister/,/^## successMetrics/{/^## successMetrics/!d;}'
 srs_ 1 'missing section' "$TMP/no-risk-section.md" 'riskRegister'
 bad no-then '/Check your inbox/d'
@@ -381,5 +383,9 @@ check(['.claude/agents', '.claude/hooks', '.claude/skills', '.claude/settings.js
 check((sb.excludedCommands ?? []).every((c) => /^git push( \*)?$/.test(c)), 'only git push runs outside the sandbox');
 process.exit(bad);
 EOF
+
+# End-to-end dry run (scripts/dry-run.js): one brief through every stage, gate and signal
+if out=$(node scripts/dry-run.js 2>&1); then echo "PASS  dry run: every stage, gate and signal behaves as expected"
+else echo "FAIL  dry run:"; printf '%s\n' "$out" | grep -A1 '^FAIL'; fail=1; fi
 
 exit $fail

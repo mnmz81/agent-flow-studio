@@ -39,7 +39,8 @@ The orchestration harness is complete and tested:
 - **Memory**: per-agent slices of long-term memory injected at session start, plus a working-memory control plane, both git-versioned
 - **Safety**: Bash runs in an OS sandbox that protects the harness itself (no env-prefixed pushes, credential files denied)
 - **Tests**: `scripts/test-hooks.sh` feeds sample payloads to every hook and checks the outcome
+- **Dry run**: `node scripts/dry-run.js` takes a sample brief (`scripts/dry-run/`) through every stage, gate and signal with hand-written agent signals, on a throwaway copy of memory: no model, no app
 
 ## Status
 
-The harness is ready. The next milestone is running the first feature brief end to end through the pipeline and feeding its retrospective into the learning loop. No application code is generated until then.
+The harness is ready and the dry run passes end to end. The next milestone is running the first feature brief end to end through the pipeline and feeding its retrospective into the learning loop. No application code is generated until then.
