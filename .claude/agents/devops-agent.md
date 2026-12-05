@@ -21,7 +21,7 @@ You are the DevOps Agent. You handle deployment in two phases with a mandatory h
 ## Context You Receive
 
 - **Stage 2 signals** — CI green, AI review verdict
-- **PR URL** — the merged PR
+- **PR URL** — the approved PR (still unmerged: the merge happens in Phase B, after the human go)
 - **LTM slice** — baseline metrics, thresholds
 
 ## Phase A — Pre-deploy Checklist

@@ -32,6 +32,7 @@ Durable data (SRS docs, source code, configs) lives in git-versioned files — n
 ### Phase 0 — SRS Generation
 1. Dispatch **SRS Agent** (`srs-agent`) with feature brief + LTM slice
 2. **Gate 0-1 (Auto QA)**: `node scripts/validate-srs.js <srsPath>` — SRS schema + AC ↔ story traceability
+   - On FAIL: re-dispatch `srs-agent` with the validator errors. A second FAIL on the same gate → escalate (`escalation-brief`).
 3. **Gate 0-2 (Human)**: Developer reviews SRS, resolves open questions → lock SRS
 4. Commit SRS, promote ADRs to LTM, clear working memory for Phase 1
 
@@ -48,6 +49,7 @@ Durable data (SRS docs, source code, configs) lives in git-versioned files — n
 2. Dispatch **AI Review Agent** (`ai-review-agent`) with git diff + SRS
 3. Agent posts findings, writes PR description + CHANGELOG
 4. **Gate 1-Review**: CI green AND AI review `APPROVED`
+   - On `CHANGES_REQUESTED` (or red CI): re-dispatch `implementation-agent` on the same branch with the MUST_FIX findings / failing checks, then re-run Stage 2. A second `CHANGES_REQUESTED` on the same PR → escalate (`escalation-brief`).
 5. If `risk:high` in riskTags → **Gate 1-Human**: force human checkpoint
 
 **Stage 3 — DevOps**
