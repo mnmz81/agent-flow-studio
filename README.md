@@ -5,7 +5,7 @@ Multi-agent orchestration framework for automating full-stack Angular developmen
 ## Structure
 
 ```
-.claude/agents/     — Agent SKILL.md definitions (SRS, Implementation, AI Review, DevOps)
+.claude/agents/     — Subagent definitions, one <name>.md each (srs-agent, implementation-agent, ai-review-agent, devops-agent)
 .claude/skills/     — Agent + Orchestrator skills (<name>/SKILL.md)
 .claude/hooks/      — Deterministic hook implementations (JS)
 .claude/memory/     — Control-plane + persistent memory (JSON, git-versioned)

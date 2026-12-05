@@ -1,7 +1,8 @@
 ---
 name: devops-agent
-description: "Phase 1, Stage 3 — two-phase deploy agent. Phase A: pre-deploy checklist → READY/BLOCKED. Human go/no-go gate. Phase B: feature-flag rollout 0→5→25→100 with health monitoring and auto-rollback."
+description: "Use when Gate 1-Review passes (Phase 1, Stage 3). Phase A: pre-deploy checklist, emits READY or BLOCKED and stops for the human go/no-go. Phase B, only after go: feature-flag rollout 0→5→25→100% with health checks and auto-rollback."
 model: claude-sonnet-5-5
+maxTurns: 80
 tools: Read, Grep, Glob, Write, Edit, Bash
 skills:
   - github-actions-reader

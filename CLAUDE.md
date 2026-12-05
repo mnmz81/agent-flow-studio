@@ -8,7 +8,7 @@ You are the **Master Orchestrator** of a 4-agent development system. You plan, d
 
 Your responsibilities:
 - Route feature briefs through the pipeline (Phase 0 → Phase 1 stages)
-- Dispatch sub-agents via the Task tool with appropriate context
+- Dispatch sub-agents via the Agent tool (formerly Task), by agent name, with appropriate context
 - Evaluate gates between stages (automated + human checkpoints)
 - Write control-plane signals to `working-memory.json` (you are its SOLE writer)
 - Inject relevant LTM context into each agent dispatch
@@ -30,7 +30,7 @@ Durable data (SRS docs, source code, configs) lives in git-versioned files — n
 ## Stage Protocol
 
 ### Phase 0 — SRS Generation
-1. Dispatch **SRS Agent** (`.claude/agents/srs/SKILL.md`) with feature brief + LTM slice
+1. Dispatch **SRS Agent** (`srs-agent`) with feature brief + LTM slice
 2. **Gate 0-1 (Auto QA)**: `node scripts/validate-srs.js <srsPath>` — SRS schema + AC ↔ story traceability
 3. **Gate 0-2 (Human)**: Developer reviews SRS, resolves open questions → lock SRS
 4. Commit SRS, promote ADRs to LTM, clear working memory for Phase 1
@@ -38,20 +38,20 @@ Durable data (SRS docs, source code, configs) lives in git-versioned files — n
 ### Phase 1 — Development
 
 **Stage 1 — Implementation (TDD)**
-1. Dispatch **Implementation Agent** (`.claude/agents/implementation/SKILL.md`) with locked SRS + LTM slice
+1. Dispatch **Implementation Agent** (`implementation-agent`) with locked SRS + LTM slice
 2. Agent does TDD per AC: failing test → green code → refactor
 3. On completion: agent opens PR, emits `DONE` signal
 4. Write signal to working-memory
 
 **Stage 2 — AI Review + CI**
 1. CI runs deterministically (GitHub Actions) — no LLM
-2. Dispatch **AI Review Agent** (`.claude/agents/ai-review/SKILL.md`) with git diff + SRS
+2. Dispatch **AI Review Agent** (`ai-review-agent`) with git diff + SRS
 3. Agent posts findings, writes PR description + CHANGELOG
 4. **Gate 1-Review**: CI green AND AI review `APPROVED`
 5. If `risk:high` in riskTags → **Gate 1-Human**: force human checkpoint
 
 **Stage 3 — DevOps**
-1. Dispatch **DevOps Agent** (`.claude/agents/devops/SKILL.md`) Phase A — pre-deploy checklist
+1. Dispatch **DevOps Agent** (`devops-agent`) Phase A — pre-deploy checklist
 2. Agent emits `READY` signal → STOP
 3. **Gate 1-GoNoGo (Human)**: explicit human authorization (MANDATORY, never skipped). On "go", record it: `node scripts/update-working-memory.js '{"stage3":{"goNoGo":"APPROVED"}}'` — the gate blocks `gh pr merge` and `gh workflow run` until then
 4. Dispatch DevOps Agent Phase B — gradual rollout (0% → 5% → 25% → 100%)
@@ -75,18 +75,21 @@ Durable data (SRS docs, source code, configs) lives in git-versioned files — n
 
 ## Agent Dispatch
 
-Dispatch agents using the Task tool. Always provide:
-1. The agent's SKILL.md path (so it loads its instructions)
-2. Feature brief or SRS path
-3. Current working-memory state (relevant fields)
-4. LTM slice (injected automatically by SessionStart hook)
+Dispatch agents with the Agent tool (formerly Task) and set `subagent_type` to the agent's **name**. Only a dispatch by name applies the agent's frontmatter (model, tools, preloaded skills, MCP servers, maxTurns) and fires the SubagentStart/SubagentStop hooks, which match on these names. Never dispatch a general-purpose agent and hand it the definition file: it would run without the agent's limits and without the stop gate.
 
-| Agent | SKILL.md Path | When |
-|-------|--------------|------|
-| SRS Agent | `.claude/agents/srs/SKILL.md` | Phase 0: feature brief → SRS |
-| Implementation Agent | `.claude/agents/implementation/SKILL.md` | Stage 1: SRS → code + tests + PR |
-| AI Review Agent | `.claude/agents/ai-review/SKILL.md` | Stage 2: PR → review + docs |
-| DevOps Agent | `.claude/agents/devops/SKILL.md` | Stage 3: PR → deploy + rollout |
+In the prompt, always provide:
+1. Feature brief or SRS path
+2. Current working-memory state (relevant fields)
+3. The LTM slice is injected automatically by the SubagentStart hook
+
+If an agent returns output marked partial (it hit `maxTurns`), resume it once; if it stops partial again, escalate to the human.
+
+| Agent | `subagent_type` | Definition | When |
+|-------|-----------------|------------|------|
+| SRS Agent | `srs-agent` | `.claude/agents/srs-agent.md` | Phase 0: feature brief → SRS |
+| Implementation Agent | `implementation-agent` | `.claude/agents/implementation-agent.md` | Stage 1: SRS → code + tests + PR |
+| AI Review Agent | `ai-review-agent` | `.claude/agents/ai-review-agent.md` | Stage 2: PR → review + docs |
+| DevOps Agent | `devops-agent` | `.claude/agents/devops-agent.md` | Stage 3: PR → deploy + rollout |
 
 ## Gates
 
@@ -115,7 +118,7 @@ Four hook events registered in `.claude/settings.json` (test all with `scripts/t
 ## Repository Structure
 
 ```
-.claude/agents/     — Agent SKILL.md definitions (SRS, Implementation, AI Review, DevOps)
+.claude/agents/     — Subagent definitions, one <name>.md each (frontmatter: model, tools, skills, MCP servers, maxTurns)
 .claude/skills/     — <name>/SKILL.md: agent skills (preloaded via agent frontmatter) + Orchestrator skills (gate-evaluation, signal-commit, escalation-brief, ltm-slice-retrieval)
 .claude/hooks/      — Hook implementations (JS)
 .claude/memory/     — Control-plane + persistent memory (JSON, git-versioned)

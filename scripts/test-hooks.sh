@@ -78,7 +78,7 @@ scope 0 ai-review-agent CHANGELOG.md
 scope 2 ai-review-agent src/app/app.ts
 scope 0 devops-agent .github/workflows/deploy.yml
 scope 2 devops-agent src/environments/prod.ts
-scope 2 srs-agent .claude/agents/srs/SKILL.md Edit
+scope 2 srs-agent .claude/agents/srs-agent.md Edit
 scope 2 Explore CLAUDE.md Edit
 scope 2 Explore .claude/settings.json
 scope 0 Explore src/app/app.ts
@@ -180,7 +180,7 @@ sh_ 2 implementation-agent 'git push evil main'
 sh_ 2 implementation-agent 'git push origin main:refs/heads/other'
 sh_ 2 implementation-agent 'git push --mirror origin'
 sh_ 2 implementation-agent 'CI=1 git push origin feat/x'
-expect 0 pre-tool-gate.js "{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$PWD/.claude/agents/srs/SKILL.md\"}}" 'Orchestrator/human may edit the harness'
+expect 0 pre-tool-gate.js "{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"$PWD/.claude/agents/srs-agent.md\"}}" 'Orchestrator/human may edit the harness'
 
 # Destructive-command bypasses (issue #2); built at runtime so this file holds no literal
 R=rm; P='git push'
@@ -350,9 +350,13 @@ for (const d of fs.readdirSync('.claude/skills')) {
   const head = fm(`.claude/skills/${d}/SKILL.md`);
   check(new RegExp(`^name: ${d}$`, 'm').test(head) && /^description: \S/m.test(head), `skill ${d} has name = dir and a description`);
 }
-for (const d of fs.readdirSync('.claude/agents')) {
-  const head = fm(`.claude/agents/${d}/SKILL.md`);
+for (const file of fs.readdirSync('.claude/agents')) {
+  const d = file.replace(/\.md$/, '');
+  const head = fm(`.claude/agents/${file}`);
+  check(file.endsWith('.md') && new RegExp(`^name: ${d}$`, 'm').test(head), `agent ${d}: one <name>.md file whose name matches`);
   check(/^model: claude-/m.test(head) && /^tools: /m.test(head), `agent ${d} pins model and tools`);
+  check(/^description: "Use (when|after) /m.test(head), `agent ${d} description says when to use it`);
+  check(/^maxTurns: \d+$/m.test(head), `agent ${d} caps its turns (maxTurns)`);
   const skillsBlock = (head.match(/^skills:\n((?:  - .*\n?)*)/m) || [, ''])[1];
   const skills = [...skillsBlock.matchAll(/^  - (\S+)$/gm)].map((m) => m[1]);
   check(skills.length > 0 && skills.every((s) => fs.existsSync(`.claude/skills/${s}/SKILL.md`)), `agent ${d} skills exist (${skills.length})`);
