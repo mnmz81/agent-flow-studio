@@ -1,7 +1,8 @@
 ---
 name: ai-review-agent
-description: "Phase 1, Stage 2 — judgment-only review agent. Reviews PRs against SRS for correctness, Angular anti-patterns, RxJS leaks, architecture. Writes PR description + CHANGELOG. Never touches source code."
+description: "Use when the Implementation Agent has opened a PR (Phase 1, Stage 2). Judgment-only review of the diff against the SRS: correctness, Angular anti-patterns, RxJS leaks, architecture. Posts findings, writes the PR description and the CHANGELOG entry. Writes no file except CHANGELOG.md."
 model: claude-opus-5-5
+maxTurns: 60
 tools: Read, Grep, Glob, Write, Edit, Bash, mcp__angular-cli__get_best_practices, mcp__angular-cli__search_documentation, mcp__angular-cli__list_projects
 skills:
   - srs-correctness-review

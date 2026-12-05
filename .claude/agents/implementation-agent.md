@@ -1,7 +1,8 @@
 ---
 name: implementation-agent
-description: "Phase 1, Stage 1 — TDD agent. Writes failing tests from acceptance criteria, then Angular code to green, then refactors. All in one context. Emits DONE signal with verdict, PR URL, coverage."
+description: "Use after the SRS is locked (Phase 1, Stage 1). Does TDD per acceptance criterion in one context: failing test, Angular code to green, refactor. Opens the PR and emits the DONE signal with verdict, PR URL and coverage."
 model: claude-opus-5-5
+maxTurns: 200
 tools: Read, Grep, Glob, Write, Edit, Bash, mcp__angular-cli__get_best_practices, mcp__angular-cli__search_documentation, mcp__angular-cli__list_projects, mcp__playwright__browser_navigate, mcp__playwright__browser_navigate_back, mcp__playwright__browser_snapshot, mcp__playwright__browser_take_screenshot, mcp__playwright__browser_click, mcp__playwright__browser_hover, mcp__playwright__browser_type, mcp__playwright__browser_fill_form, mcp__playwright__browser_select_option, mcp__playwright__browser_press_key, mcp__playwright__browser_wait_for, mcp__playwright__browser_resize, mcp__playwright__browser_console_messages, mcp__playwright__browser_network_requests, mcp__playwright__browser_close
 skills:
   - ac-to-failing-test
