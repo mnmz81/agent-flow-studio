@@ -352,7 +352,7 @@ for (const d of fs.readdirSync('.claude/skills')) {
   const head = fm(`.claude/skills/${d}/SKILL.md`);
   check(new RegExp(`^name: ${d}$`, 'm').test(head) && /^description: \S/m.test(head), `skill ${d} has name = dir and a description`);
 }
-for (const file of fs.readdirSync('.claude/agents')) {
+for (const file of fs.readdirSync('.claude/agents').filter((f) => f !== 'factory')) { // factory/ holds generated agents
   const d = file.replace(/\.md$/, '');
   const head = fm(`.claude/agents/${file}`);
   check(file.endsWith('.md') && new RegExp(`^name: ${d}$`, 'm').test(head), `agent ${d}: one <name>.md file whose name matches`);
@@ -378,7 +378,7 @@ const sb = JSON.parse(fs.readFileSync('.claude/settings.json', 'utf8')).sandbox 
 check(sb.enabled === true && sb.allowUnsandboxedCommands === false && sb.failIfUnavailable === true,
   'sandbox enabled, no unsandboxed retry, refuses to start without it');
 const deny = sb.filesystem?.denyWrite ?? [];
-check(['.claude/agents', '.claude/hooks', '.claude/skills', '.claude/settings.json', 'CLAUDE.md', '.githooks', '.git/hooks', '~/.claude']
+check(['.claude/agents', '.claude/hooks', '.claude/skills', '.claude/settings.json', '.claude/roles.json', '.claude/factory', 'scripts', 'CLAUDE.md', '.githooks', '.git/hooks', '~/.claude']
   .every((p) => deny.includes(p)) && !deny.includes('.claude/memory'), 'sandbox denies harness writes, keeps .claude/memory writable');
 check((sb.excludedCommands ?? []).every((c) => /^git push( \*)?$/.test(c)), 'only git push runs outside the sandbox');
 process.exit(bad);
@@ -387,5 +387,8 @@ EOF
 # End-to-end dry run (scripts/dry-run.js): one brief through every stage, gate and signal
 if out=$(node scripts/dry-run.js 2>&1); then echo "PASS  dry run: every stage, gate and signal behaves as expected"
 else echo "FAIL  dry run:"; printf '%s\n' "$out" | grep -A1 '^FAIL'; fail=1; fi
+
+if out=$(node scripts/factory-dry-run.js 2>&1); then echo "PASS  factory dry run: blueprint, approval, tasks, review, release, finish"
+else echo "FAIL  factory dry run:"; printf '%s\n' "$out" | grep -A1 '^FAIL'; fail=1; fi
 
 exit $fail

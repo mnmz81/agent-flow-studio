@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 const fs = require('fs');
 const path = require('path');
+const factory = require('../../scripts/factory');
 
 const input = JSON.parse(fs.readFileSync(0, 'utf8'));
 const tool = input.tool_name;
@@ -40,6 +41,22 @@ if (tool === 'Bash' && isSubAgent && /\.claude\/memory|update-working-memory/.te
   block('memory is control-plane; only the Orchestrator writes it.');
 }
 
+// 1a. Factory runs. The locked blueprint and the human approvals are written by hooks only, for everyone.
+const FACTORY_DIR = path.join(factory.ROOT, '.claude', 'factory');
+if (['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(tool) && filePath && factory.under(realResolve(FACTORY_DIR), realResolve(filePath))) {
+  block('.claude/factory holds locked blueprints and human approvals; only the hooks write it.');
+}
+if (tool === 'Bash' && isSubAgent && /factory\.js|\.claude\/factory/.test(cmd)) block('only the Orchestrator runs scripts/factory.js.');
+// Dispatch gate: a generated agent starts only on a task that is ready, approved and under its attempt cap
+if (tool === 'Agent' || tool === 'Task') {
+  const type = input.tool_input?.subagent_type ?? '';
+  if (type.startsWith(factory.PREFIX)) {
+    const why = isSubAgent ? 'only the Orchestrator dispatches factory agents' : factory.dispatch(type, input.tool_input?.prompt);
+    if (why) block(why);
+  }
+  process.exit(0);
+}
+
 // 1b. Per-agent Hard Rules. Paths are repo-relative; a trailing '/' means "anything under".
 // Bash for these agents is limited by BASH_ALLOW below, which also forbids file redirection.
 const WRITE_SCOPES = {
@@ -61,6 +78,7 @@ const BASH_ALLOW = {
     'gh pr create', 'gh pr edit', 'gh pr view', 'gh pr checks'],
   'ai-review-agent': [...READ_ONLY, 'git add', 'git commit', 'git push',
     'gh pr view', 'gh pr diff', 'gh pr checks', 'gh pr review', 'gh pr comment', 'gh pr edit'],
+  'factory-architect': READ_ONLY,
   'devops-agent': [...READ_ONLY, ...GIT_WRITE, 'git pull', 'gh pr view', 'gh pr checks', 'gh pr merge',
     'gh run list', 'gh run view', 'gh run watch', 'gh workflow view', 'gh workflow run',
     'gh secret list', 'gh variable list', 'gh api', 'gh issue create'],
@@ -133,7 +151,15 @@ try {
   // Working memory may not exist yet
 }
 
-const allow = isSubAgent && tool === 'Bash' ? BASH_ALLOW[agentType] : null;
+// Generated agents (fx-*): their limits come from the locked blueprint. Unknown or finished run: no rights at all.
+const isFx = isSubAgent && String(agentType).startsWith(factory.PREFIX);
+const fx = isFx ? factory.findAgent(agentType) : null;
+if (isFx && (!fx || factory.isFinished(fx.bp.runId))) block(`${agentType} belongs to no open factory run.`);
+const fxBases = fx ? [`workspace/${fx.bp.runId}`, ...(fx.bp.target ? [fx.bp.target] : [])].map((p) => factory.real(p)) : [];
+
+const allow = !isSubAgent || tool !== 'Bash' ? null
+  : fx ? [...READ_ONLY, 'cd', ...(fx.agent.commands ?? [])]
+  : BASH_ALLOW[agentType];
 if (allow) {
   const segs = parseCommand(cmd);
   if (!segs) {
@@ -144,7 +170,11 @@ if (allow) {
     const seg = argv.join(' ');
     if (argv.some((w) => /\.claude|claude\.md/i.test(w))) block('agents may not touch the harness (.claude/, CLAUDE.md) from Bash.');
     if (!starts(seg, allow)) block(`${agentType} may not run "${seg.slice(0, 60)}". Allowed: ${allow.join(', ')}`);
-    if (starts(seg, NEEDS_GO) && wm.stage3?.goNoGo !== 'APPROVED') {
+    if (fx && argv[0] === 'cd') {
+      const to = argv.length === 2 ? realResolve(argv[1]) : null;
+      if (!to || !(to === factory.real('.') || fxBases.some((b) => factory.under(b, to)))) block('cd only into this run\'s workspace, its target project or the repo root.');
+    }
+    if (!fx && starts(seg, NEEDS_GO) && wm.stage3?.goNoGo !== 'APPROVED') {
       block('production traffic needs the human go/no-go (stage3.goNoGo = APPROVED). Stop and emit READY.');
     }
     if (starts(seg, ['gh api']) && !ghApiReadOnly(argv)) {
@@ -173,6 +203,16 @@ if (isSubAgent && ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(tool) 
   if (target.split(path.sep).includes('.claude') || path.basename(target) === 'claude.md') {
     block('agents may not modify the harness (prompts, hooks, settings).');
   }
+  if (agentType === 'factory-architect' && !/^workspace\/[a-z0-9-]+\/blueprint\.json$/.test(path.relative(factory.real('.'), target).split(path.sep).join('/'))) {
+    block('factory-architect may only write workspace/<runId>/blueprint.json');
+  }
+  if (fx) {
+    // Research and review agents get no writes in the blueprint, so they can write just their own reports
+    const mine = [...(fx.agent.writes ?? []), ...fx.bp.tasks.filter((t) => t.agent === fx.agent.name).flatMap((t) => t.outputs)];
+    const ok = mine.some((w) => factory.under(factory.real(w), target)) && !factory.isHarness(target) &&
+      target !== factory.real(`workspace/${fx.bp.runId}/blueprint.json`);
+    if (!ok) block(`${agentType} may only write to: ${[...new Set(mine)].join(', ')}`);
+  }
   const scopes = WRITE_SCOPES[agentType];
   if (scopes && !under(scopes)) block(`${agentType} may only write to: ${scopes.join(', ')}`);
 }
@@ -188,7 +228,7 @@ if (tool === 'Bash') {
 }
 
 // 3. Green-retry cap (read counter the Orchestrator maintains)
-if ((wm.stage1?.greenRetries ?? 0) > 3) {
+if (!isFx && (wm.stage1?.greenRetries ?? 0) > 3) {
   block('green-retry cap hit — escalate to human, do not loop.');
 }
 

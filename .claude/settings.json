@@ -13,6 +13,9 @@
         ".claude/agents",
         ".claude/hooks",
         ".claude/skills",
+        ".claude/roles.json",
+        ".claude/factory",
+        "scripts",
         ".claude/settings.json",
         ".claude/settings.local.json",
         "CLAUDE.md",
@@ -60,9 +63,20 @@
         ]
       }
     ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/human-gate.js\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "SubagentStart": [
       {
-        "matcher": "^(srs-agent|implementation-agent|ai-review-agent|devops-agent)$",
+        "matcher": "^(srs-agent|implementation-agent|ai-review-agent|devops-agent|factory-architect|fx-.+)$",
         "hooks": [
           {
             "type": "command",
@@ -74,7 +88,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit",
+        "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit|Agent|Task",
         "hooks": [
           {
             "type": "command",
@@ -86,7 +100,7 @@
     ],
     "SubagentStop": [
       {
-        "matcher": "^(srs-agent|implementation-agent|ai-review-agent|devops-agent)$",
+        "matcher": "^(srs-agent|implementation-agent|ai-review-agent|devops-agent|factory-architect|fx-.+)$",
         "hooks": [
           {
             "type": "command",
