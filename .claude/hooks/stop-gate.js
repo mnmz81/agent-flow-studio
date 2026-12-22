@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // SubagentStop: an agent may stop only with a valid completion signal.
-//   0. Factory: a valid blueprint from factory-architect is locked and its agents are built; a generated agent's
-//      result is checked against its task and recorded. This runs outside the Bash sandbox, so it executes no
-//      command that a blueprint names.
+//   0. Company: a valid project.json from co-project-manager opens the project; the result of any other staff
+//      member is checked against their task and recorded. This runs outside the Bash sandbox, so it executes no
+//      command that an agent wrote.
 // For the 4 Angular pipeline agents:
 //   1. Validate the signal (scripts/validate-signal.js): format, required outputs, SRS Gate 0-1,
 //      AC → test traceability, coverage threshold.
@@ -13,7 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
 const { validateSignal, extractSignal } = require('../../scripts/validate-signal');
-const factory = require('../../scripts/factory');
+const company = require('../../scripts/company');
 
 const MEM_DIR = path.join(__dirname, '..', 'memory');
 const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return {}; } };
@@ -45,26 +45,25 @@ const refuse = (errors) => {
   process.exit(2);
 };
 
-if (agent === 'factory-architect') {
-  const s = extractSignal(text);
-  const p = String(s?.blueprintPath ?? '');
+if (agent === company.MANAGER) {
+  const id = extractSignal(text)?.projectId;
   const errors = [];
-  if (s?.signal !== 'BLUEPRINT_READY' || !/^workspace\/[a-z0-9-]+\/blueprint\.json$/.test(p)) {
-    errors.push('end with a ```json block: {"signal": "BLUEPRINT_READY", "blueprintPath": "workspace/<runId>/blueprint.json"}');
-  } else {
-    let bp = null;
-    try { bp = JSON.parse(fs.readFileSync(path.join(factory.ROOT, p), 'utf8')); } catch (e) { errors.push(`${p}: ${e.message}`); }
-    if (bp) {
-      errors.push(...factory.validateBlueprint(bp).errors);
-      if (p !== `workspace/${bp.runId}/blueprint.json`) errors.push(`runId "${bp.runId}" does not match the folder in ${p}`);
-      if (!errors.length) factory.buildRun(bp);
+  if (!/^[a-z0-9-]+$/.test(id ?? '')) errors.push('end with a ```json block: {"signal": "PROJECT_READY", "projectId": "<id>"}');
+  else {
+    let p = null;
+    try { p = JSON.parse(fs.readFileSync(path.join(company.ROOT, 'workspace', id, 'project.json'), 'utf8')); } catch (e) { errors.push(`workspace/${id}/project.json: ${e.message}`); }
+    if (p) {
+      errors.push(...company.validateProject(p));
+      if (p.id !== id) errors.push(`id "${p.id}" does not match the folder workspace/${id}/`);
+      // With open questions the project stays closed until the human answers
+      if (!errors.length && !p.openQuestions.length) errors.push(...[company.openProject(p)].filter(Boolean));
     }
   }
   if (errors.length && !input.stop_hook_active) refuse(errors);
   process.exit(0);
 }
-if (String(agent).startsWith(factory.PREFIX)) {
-  const errors = factory.complete(agent, extractSignal(text), Boolean(input.stop_hook_active));
+if (String(agent).startsWith(company.PREFIX)) {
+  const errors = company.complete(agent, extractSignal(text), Boolean(input.stop_hook_active));
   if (errors.length) refuse(errors);
   process.exit(0);
 }

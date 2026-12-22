@@ -1,0 +1,421 @@
+{
+  "staff": {
+    "project-manager": {
+      "department": "Management",
+      "kind": "make",
+      "owns": "Opening the project: the brief word for word, the goal, what counts as done"
+    },
+    "market-researcher": {
+      "department": "Product",
+      "kind": "research",
+      "owns": "The market: competitors, alternatives, prices, what users complain about"
+    },
+    "business-analyst": {
+      "department": "Product",
+      "kind": "research",
+      "owns": "The context: the field's rules and terms, and how the existing project works today"
+    },
+    "product-manager": {
+      "department": "Product",
+      "kind": "make",
+      "owns": "What gets built and for whom: scope, requirements, acceptance criteria"
+    },
+    "product-director": {
+      "department": "Product",
+      "kind": "review",
+      "owns": "The brief: that the product and the final result are what was asked for",
+      "commands": ["node", "npx", "npm ci", "npm test", "npm run", "pnpm test", "pnpm run", "python3", "pytest", "cargo test", "cargo run", "cargo check", "go test", "go run", "go vet", "dotnet test", "dotnet run"]
+    },
+    "ux-designer": {
+      "department": "Design",
+      "kind": "make",
+      "owns": "How people use it: flows, screens, states, wording, accessibility by design"
+    },
+    "software-architect": {
+      "department": "Engineering",
+      "kind": "make",
+      "owns": "The technical design: stack, components, data model, interfaces"
+    },
+    "qa-lead": {
+      "department": "Quality",
+      "kind": "make",
+      "owns": "The test plan: how each requirement will be proven, agreed before anyone builds"
+    },
+    "tech-lead": {
+      "department": "Engineering",
+      "kind": "review",
+      "owns": "Agreement between product, design, architecture and test plan, and that it can be built"
+    },
+    "security-engineer": {
+      "department": "Security",
+      "kind": "review",
+      "owns": "Security and privacy, in the design and in the finished code",
+      "commands": ["node", "npx", "npm ci", "npm test", "npm run", "pnpm test", "pnpm run", "python3", "pytest", "cargo test", "cargo run", "cargo check", "go test", "go run", "go vet", "dotnet test", "dotnet run"]
+    },
+    "data-engineer": {
+      "department": "Engineering",
+      "kind": "make",
+      "owns": "Stored data: schema, migrations, seed data, queries, data integrity",
+      "writes": ["{app}/"],
+      "commands": ["node", "npx", "npm install", "npm ci", "npm init", "npm test", "npm run", "pnpm install", "pnpm test", "pnpm run", "python3", "pip install", "pytest", "cargo build", "cargo test", "cargo run", "cargo check", "go build", "go test", "go run", "go vet", "go mod", "dotnet build", "dotnet test", "dotnet run", "mkdir", "cp", "mv", "touch"]
+    },
+    "backend-developer": {
+      "department": "Engineering",
+      "kind": "make",
+      "owns": "Server side code: business logic, APIs, integrations, and their tests",
+      "writes": ["{app}/"],
+      "commands": ["node", "npx", "npm install", "npm ci", "npm init", "npm test", "npm run", "pnpm install", "pnpm test", "pnpm run", "python3", "pip install", "pytest", "cargo build", "cargo test", "cargo run", "cargo check", "go build", "go test", "go run", "go vet", "go mod", "dotnet build", "dotnet test", "dotnet run", "mkdir", "cp", "mv", "touch"]
+    },
+    "frontend-developer": {
+      "department": "Engineering",
+      "kind": "make",
+      "owns": "The user interface code: screens, states, client logic, and their tests",
+      "writes": ["{app}/"],
+      "commands": ["node", "npx", "npm install", "npm ci", "npm init", "npm test", "npm run", "pnpm install", "pnpm test", "pnpm run", "python3", "pip install", "pytest", "cargo build", "cargo test", "cargo run", "cargo check", "go build", "go test", "go run", "go vet", "go mod", "dotnet build", "dotnet test", "dotnet run", "mkdir", "cp", "mv", "touch"]
+    },
+    "code-reviewer": {
+      "department": "Engineering",
+      "kind": "review",
+      "owns": "Code quality: correctness, simplicity, tests that would catch a break",
+      "commands": ["node", "npx", "npm ci", "npm test", "npm run", "pnpm test", "pnpm run", "python3", "pytest", "cargo test", "cargo run", "cargo check", "go test", "go run", "go vet", "dotnet test", "dotnet run"]
+    },
+    "devops-engineer": {
+      "department": "Operations",
+      "kind": "make",
+      "owns": "Running it: the parts joined into one app, one start command, configuration, CI",
+      "writes": ["{app}/"],
+      "commands": ["node", "npx", "npm install", "npm ci", "npm init", "npm test", "npm run", "pnpm install", "pnpm test", "pnpm run", "python3", "pip install", "pytest", "cargo build", "cargo test", "cargo run", "cargo check", "go build", "go test", "go run", "go vet", "go mod", "dotnet build", "dotnet test", "dotnet run", "mkdir", "cp", "mv", "touch", "git init", "git switch", "git add", "git commit"]
+    },
+    "qa-engineer": {
+      "department": "Quality",
+      "kind": "review",
+      "owns": "Whether the running product does what the requirements say",
+      "commands": ["node", "npx", "npm ci", "npm test", "npm run", "pnpm test", "pnpm run", "python3", "pytest", "cargo test", "cargo run", "cargo check", "go test", "go run", "go vet", "dotnet test", "dotnet run"]
+    },
+    "performance-engineer": {
+      "department": "Quality",
+      "kind": "review",
+      "owns": "Speed and resource use under realistic load and data",
+      "commands": ["node", "npx", "npm ci", "npm test", "npm run", "pnpm test", "pnpm run", "python3", "pytest", "cargo test", "cargo run", "cargo check", "go test", "go run", "go vet", "dotnet test", "dotnet run"]
+    },
+    "accessibility-specialist": {
+      "department": "Design",
+      "kind": "review",
+      "owns": "That everyone can use it: keyboard, screen reader, contrast, small screens, right to left",
+      "commands": ["node", "npx", "npm ci", "npm test", "npm run", "pnpm test", "pnpm run", "python3", "pytest", "cargo test", "cargo run", "cargo check", "go test", "go run", "go vet", "dotnet test", "dotnet run"]
+    },
+    "technical-writer": {
+      "department": "Documentation",
+      "kind": "make",
+      "owns": "What people read to install, use and maintain the product",
+      "writes": ["{app}/README.md", "{app}/docs/"],
+      "commands": ["node", "npx", "npm ci", "npm test", "npm run", "pnpm test", "pnpm run", "python3", "pytest", "cargo test", "cargo run", "cargo check", "go test", "go run", "go vet", "dotnet test", "dotnet run"]
+    },
+    "release-engineer": {
+      "department": "Operations",
+      "kind": "operate",
+      "owns": "Shipping the approved product, and the way back",
+      "writes": ["{app}/CHANGELOG.md"],
+      "commands": ["git init", "git switch", "git add", "git commit", "git push", "git tag", "gh repo create", "gh pr create", "gh release create", "gh run list", "gh run view", "npm publish", "npm run", "npx"]
+    }
+  },
+  "flow": [
+    {
+      "id": "T1",
+      "stage": "1 Discovery",
+      "agent": "market-researcher",
+      "title": "Study the market and the alternatives",
+      "dependsOn": [],
+      "outputs": [
+        "{run}/1-discovery/market.md"
+      ],
+      "acceptance": [
+        "Real alternatives are compared in one table, each with a source",
+        "The three things users of the alternatives miss most are named, with sources"
+      ]
+    },
+    {
+      "id": "T2",
+      "stage": "1 Discovery",
+      "agent": "business-analyst",
+      "title": "Map the field and the existing project",
+      "dependsOn": [],
+      "outputs": [
+        "{run}/1-discovery/context.md"
+      ],
+      "acceptance": [
+        "Every rule or constraint is one checkable sentence with its source",
+        "For an existing project: entry points, conventions, test commands and the places to change are named with paths. For a new one: says so"
+      ]
+    },
+    {
+      "id": "T3",
+      "stage": "2 Product",
+      "agent": "product-manager",
+      "title": "Write the product requirements",
+      "dependsOn": ["T1", "T2"],
+      "outputs": [
+        "{run}/2-product/requirements.md"
+      ],
+      "acceptance": [
+        "Every requirement has an id (R1, R2, ...) and Given/When/Then criteria a tester can answer yes or no",
+        "Error, empty, limit and permission cases have criteria too",
+        "Every feature is in or out of this version, with the reason",
+        "Each thing the brief asks for maps to a requirement or to an explicit out, with the reason"
+      ]
+    },
+    {
+      "id": "T4",
+      "stage": "2 Product",
+      "agent": "product-director",
+      "title": "Review the requirements against the brief",
+      "dependsOn": ["T3"],
+      "reviews": ["T3"],
+      "outputs": [
+        "{run}/2-product/review.md"
+      ],
+      "acceptance": [
+        "Every sentence of the brief is listed with the requirement that covers it, or marked missing",
+        "Every criterion was checked for being testable"
+      ]
+    },
+    {
+      "id": "T5",
+      "stage": "3 Design",
+      "agent": "ux-designer",
+      "title": "Design the flows and screens",
+      "dependsOn": ["T4"],
+      "outputs": ["{run}/3-design/ux.md"],
+      "acceptance": [
+        "Every user-facing requirement maps to a flow",
+        "Every screen or command has its loading, empty, error and success states and its exact wording"
+      ]
+    },
+    {
+      "id": "T6",
+      "stage": "3 Design",
+      "agent": "software-architect",
+      "title": "Design the system",
+      "dependsOn": ["T4"],
+      "outputs": [
+        "{run}/3-design/architecture.md"
+      ],
+      "acceptance": [
+        "Every requirement maps to a component",
+        "Interfaces between data, backend and frontend are exact: names, fields, types, errors",
+        "A table gives every folder one owner: data-engineer, backend-developer, frontend-developer or devops-engineer",
+        "Each technology choice names the alternative and why it lost, and lists every package to install"
+      ]
+    },
+    {
+      "id": "T7",
+      "stage": "3 Design",
+      "agent": "qa-lead",
+      "title": "Write the test plan",
+      "dependsOn": ["T4"],
+      "outputs": [
+        "{run}/3-design/test-plan.md"
+      ],
+      "acceptance": [
+        "Every criterion in the requirements has a test: steps, data and expected result",
+        "Each test says who runs it: automated by the developer, or by QA on the running product"
+      ]
+    },
+    {
+      "id": "T8",
+      "stage": "3 Design",
+      "agent": "tech-lead",
+      "title": "Check that all the plans agree",
+      "dependsOn": ["T3", "T5", "T6", "T7"],
+      "reviews": ["T3", "T5", "T6", "T7"],
+      "outputs": ["{run}/3-design/review.md"],
+      "acceptance": [
+        "Requirements, design, architecture and test plan were compared pairwise; every contradiction is a finding",
+        "A developer could start from the files alone: every open question is a finding"
+      ]
+    },
+    {
+      "id": "T9",
+      "stage": "3 Design",
+      "agent": "security-engineer",
+      "title": "Review the design for security",
+      "dependsOn": ["T6"],
+      "reviews": ["T6"],
+      "outputs": [
+        "{run}/3-design/security.md"
+      ],
+      "acceptance": [
+        "Every place where data enters, leaves or is stored is listed with its threat and its protection in the design"
+      ]
+    },
+    {
+      "id": "T10",
+      "stage": "4 Build",
+      "agent": "data-engineer",
+      "title": "Build the data layer",
+      "dependsOn": ["T8", "T9"],
+      "gate": "plan",
+      "outputs": ["{run}/4-build/data.md"],
+      "acceptance": [
+        "The schema matches the architecture and is created by one command",
+        "Its tests pass; the command and its output are in the notes"
+      ]
+    },
+    {
+      "id": "T11",
+      "stage": "4 Build",
+      "agent": "backend-developer",
+      "title": "Build the backend",
+      "dependsOn": ["T8", "T9"],
+      "gate": "plan",
+      "outputs": ["{run}/4-build/backend.md"],
+      "acceptance": [
+        "Every interface the architecture gives the backend exists with those exact names, types and errors",
+        "Every test the plan gives the backend is automated and passes; the command and its output are in the notes"
+      ]
+    },
+    {
+      "id": "T12",
+      "stage": "4 Build",
+      "agent": "frontend-developer",
+      "title": "Build the user interface",
+      "dependsOn": ["T8", "T9"],
+      "gate": "plan",
+      "outputs": [
+        "{run}/4-build/frontend.md"
+      ],
+      "acceptance": [
+        "Every screen and state in the design exists with the exact wording",
+        "Every test the plan gives the frontend is automated and passes; the command and its output are in the notes"
+      ]
+    },
+    {
+      "id": "T13",
+      "stage": "4 Build",
+      "agent": "code-reviewer",
+      "title": "Review the code",
+      "dependsOn": ["T10", "T11", "T12"],
+      "reviews": ["T10", "T11", "T12"],
+      "outputs": ["{run}/4-build/review.md"],
+      "acceptance": [
+        "Every new or changed source file was read and is listed",
+        "The full test suites were run, with their output"
+      ]
+    },
+    {
+      "id": "T14",
+      "stage": "5 Integration",
+      "agent": "devops-engineer",
+      "title": "Join the parts and make them run",
+      "dependsOn": ["T13"],
+      "outputs": [
+        "{run}/5-integration/run.md"
+      ],
+      "acceptance": [
+        "From a clean copy, the documented commands install, test and start the whole product; their output is in the notes",
+        "A web app takes its port as an argument, 4200 by default",
+        "CI runs the same tests"
+      ]
+    },
+    {
+      "id": "T15",
+      "stage": "6 Quality",
+      "agent": "qa-engineer",
+      "title": "Test the running product",
+      "dependsOn": ["T10", "T11", "T12", "T14"],
+      "reviews": ["T10", "T11", "T12", "T14"],
+      "outputs": ["{run}/6-quality/qa.md"],
+      "acceptance": [
+        "Every test in the test plan was run on the running product, with the actual result",
+        "At least five cases the plan does not mention were tried"
+      ]
+    },
+    {
+      "id": "T16",
+      "stage": "6 Quality",
+      "agent": "security-engineer",
+      "title": "Review the finished code for security",
+      "dependsOn": ["T10", "T11", "T12", "T14"],
+      "reviews": ["T10", "T11", "T12", "T14"],
+      "outputs": [
+        "{run}/6-quality/security.md"
+      ],
+      "acceptance": [
+        "Every protection promised in the security design review was found in the code or is a finding",
+        "Dependencies, secrets and input handling were checked, with the commands used"
+      ]
+    },
+    {
+      "id": "T17",
+      "stage": "6 Quality",
+      "agent": "performance-engineer",
+      "title": "Measure speed and load",
+      "dependsOn": ["T10", "T11", "T12", "T14"],
+      "reviews": ["T10", "T11", "T12", "T14"],
+      "outputs": [
+        "{run}/6-quality/performance.md"
+      ],
+      "acceptance": [
+        "The main flows were measured with realistic data; numbers and the script are in the report"
+      ]
+    },
+    {
+      "id": "T18",
+      "stage": "6 Quality",
+      "agent": "accessibility-specialist",
+      "title": "Check that everyone can use it",
+      "dependsOn": ["T10", "T11", "T12", "T14"],
+      "reviews": ["T10", "T11", "T12", "T14"],
+      "outputs": [
+        "{run}/6-quality/accessibility.md"
+      ],
+      "acceptance": [
+        "Every screen or command was checked against WCAG 2.1 AA or its command line equivalent, with the result"
+      ]
+    },
+    {
+      "id": "T19",
+      "stage": "7 Delivery",
+      "agent": "technical-writer",
+      "title": "Write the documentation",
+      "dependsOn": ["T15", "T16", "T17", "T18"],
+      "outputs": [
+        "{run}/7-delivery/start-here.md"
+      ],
+      "acceptance": [
+        "Every command in the documentation was run exactly as written and works",
+        "start-here.md says in one page what was built, how to start it, what is not included and what remains open"
+      ]
+    },
+    {
+      "id": "T20",
+      "stage": "7 Delivery",
+      "agent": "product-director",
+      "title": "Accept the product against the original brief",
+      "dependsOn": ["T19", "T10", "T11", "T12", "T14"],
+      "reviews": ["T10", "T11", "T12", "T14", "T19"],
+      "outputs": [
+        "{run}/7-delivery/acceptance.md"
+      ],
+      "acceptance": [
+        "Each sentence of the brief was checked on the running product: delivered, or not and why",
+        "Every condition in doneWhen was checked"
+      ]
+    },
+    {
+      "id": "T21",
+      "stage": "8 Release",
+      "agent": "release-engineer",
+      "title": "Ship it",
+      "dependsOn": ["T20"],
+      "optional": true,
+      "outputs": [
+        "{run}/8-release/release.md"
+      ],
+      "acceptance": [
+        "What was shipped, where, and how to undo it is written down",
+        "The result was checked from the outside after shipping"
+      ]
+    }
+  ]
+}

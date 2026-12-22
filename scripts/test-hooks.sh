@@ -352,16 +352,18 @@ for (const d of fs.readdirSync('.claude/skills')) {
   const head = fm(`.claude/skills/${d}/SKILL.md`);
   check(new RegExp(`^name: ${d}$`, 'm').test(head) && /^description: \S/m.test(head), `skill ${d} has name = dir and a description`);
 }
-for (const file of fs.readdirSync('.claude/agents').filter((f) => f !== 'factory')) { // factory/ holds generated agents
-  const d = file.replace(/\.md$/, '');
+const agentFiles = fs.readdirSync('.claude/agents', { recursive: true }).filter((f) => f !== 'company');
+for (const file of agentFiles) {
+  const company = file.startsWith('company'); // their task and limits come from .claude/company.json
+  const d = file.replace(/^company[\\/]|\.md$/g, '');
   const head = fm(`.claude/agents/${file}`);
   check(file.endsWith('.md') && new RegExp(`^name: ${d}$`, 'm').test(head), `agent ${d}: one <name>.md file whose name matches`);
   check(/^model: claude-/m.test(head) && /^tools: /m.test(head), `agent ${d} pins model and tools`);
-  check(/^description: "Use (when|after) /m.test(head), `agent ${d} description says when to use it`);
+  check(/^description: "(Use|Staff:) (when |after |first |)\S/m.test(head), `agent ${d} description says when to use it`);
   check(/^maxTurns: \d+$/m.test(head), `agent ${d} caps its turns (maxTurns)`);
   const skillsBlock = (head.match(/^skills:\n((?:  - .*\n?)*)/m) || [, ''])[1];
   const skills = [...skillsBlock.matchAll(/^  - (\S+)$/gm)].map((m) => m[1]);
-  check(skills.length > 0 && skills.every((s) => fs.existsSync(`.claude/skills/${s}/SKILL.md`)), `agent ${d} skills exist (${skills.length})`);
+  check((company || skills.length > 0) && skills.every((s) => fs.existsSync(`.claude/skills/${s}/SKILL.md`)), `agent ${d} skills exist (${skills.length})`);
   // MCP servers are third-party code: every npx package is pinned to an exact version, and its tools are allowed in tools:
   const mcp = (head.match(/^mcpServers:\n((?:  .*\n?)*)/m) || [, ''])[1];
   const pkgs = [...mcp.matchAll(/"(@?[\w./-]+@[^"]+)"/g)].map((m) => m[1]);
@@ -378,7 +380,7 @@ const sb = JSON.parse(fs.readFileSync('.claude/settings.json', 'utf8')).sandbox 
 check(sb.enabled === true && sb.allowUnsandboxedCommands === false && sb.failIfUnavailable === true,
   'sandbox enabled, no unsandboxed retry, refuses to start without it');
 const deny = sb.filesystem?.denyWrite ?? [];
-check(['.claude/agents', '.claude/hooks', '.claude/skills', '.claude/settings.json', '.claude/roles.json', '.claude/factory', 'scripts', 'CLAUDE.md', '.githooks', '.git/hooks', '~/.claude']
+check(['.claude/agents', '.claude/hooks', '.claude/skills', '.claude/settings.json', '.claude/company.json', '.claude/projects', 'scripts', 'CLAUDE.md', '.githooks', '.git/hooks', '~/.claude']
   .every((p) => deny.includes(p)) && !deny.includes('.claude/memory'), 'sandbox denies harness writes, keeps .claude/memory writable');
 check((sb.excludedCommands ?? []).every((c) => /^git push( \*)?$/.test(c)), 'only git push runs outside the sandbox');
 process.exit(bad);
@@ -388,7 +390,7 @@ EOF
 if out=$(node scripts/dry-run.js 2>&1); then echo "PASS  dry run: every stage, gate and signal behaves as expected"
 else echo "FAIL  dry run:"; printf '%s\n' "$out" | grep -A1 '^FAIL'; fail=1; fi
 
-if out=$(node scripts/factory-dry-run.js 2>&1); then echo "PASS  factory dry run: blueprint, approval, tasks, review, release, finish"
-else echo "FAIL  factory dry run:"; printf '%s\n' "$out" | grep -A1 '^FAIL'; fail=1; fi
+if out=$(node scripts/company-dry-run.js 2>&1); then echo "PASS  company dry run: one brief through all eight stages"
+else echo "FAIL  company dry run:"; printf '%s\n' "$out" | grep -A1 '^FAIL'; fail=1; fi
 
 exit $fail

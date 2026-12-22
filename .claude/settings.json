@@ -13,8 +13,8 @@
         ".claude/agents",
         ".claude/hooks",
         ".claude/skills",
-        ".claude/roles.json",
-        ".claude/factory",
+        ".claude/company.json",
+        ".claude/projects",
         "scripts",
         ".claude/settings.json",
         ".claude/settings.local.json",
@@ -26,6 +26,7 @@
       ]
     },
     "network": {
+      "allowLocalBinding": true,
       "allowedDomains": [
         "github.com",
         "*.github.com",
@@ -76,7 +77,7 @@
     ],
     "SubagentStart": [
       {
-        "matcher": "^(srs-agent|implementation-agent|ai-review-agent|devops-agent|factory-architect|fx-.+)$",
+        "matcher": "^(srs-agent|implementation-agent|ai-review-agent|devops-agent|co-.+)$",
         "hooks": [
           {
             "type": "command",
@@ -100,7 +101,7 @@
     ],
     "SubagentStop": [
       {
-        "matcher": "^(srs-agent|implementation-agent|ai-review-agent|devops-agent|factory-architect|fx-.+)$",
+        "matcher": "^(srs-agent|implementation-agent|ai-review-agent|devops-agent|co-.+)$",
         "hooks": [
           {
             "type": "command",

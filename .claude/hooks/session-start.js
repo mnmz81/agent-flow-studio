@@ -5,7 +5,7 @@
 // conventions always go in. The Orchestrator sees every agent's items.
 const fs = require('fs');
 const path = require('path');
-const factory = require('../../scripts/factory');
+const company = require('../../scripts/company');
 
 const MEM_DIR = path.join(__dirname, '..', 'memory');
 const LTM_PATH = process.env.LTM_PATH ?? path.join(MEM_DIR, 'long-term-memory.json');
@@ -28,29 +28,26 @@ try {
 const event = input.hook_event_name === 'SubagentStart' ? 'SubagentStart' : 'SessionStart';
 const agent = event === 'SubagentStart' ? input.agent_type : null;
 
-// Generated factory agents get their task contract, plus only the LTM items scoped to "factory" or to their kind:
-// the stack and conventions in LTM describe the Angular line, not whatever this team is building.
-const fx = agent?.startsWith(factory.PREFIX) ? factory.findAgent(agent) : null;
-if (agent === 'factory-architect' || fx) {
-  const scopes = ['factory', agent, ...(fx ? [`factory-${fx.agent.kind}`] : [])];
+// Company staff get their task, plus only the LTM items scoped to "company" or to them by name: the stack and
+// conventions in LTM describe the Angular line, not whatever the company is building.
+if (agent?.startsWith(company.PREFIX)) {
   const ltm = readJson(LTM_PATH, {});
-  const items = [...(ltm.adrs ?? []), ...(ltm.patterns ?? [])].filter((i) => i.agents?.some((a) => scopes.includes(a)));
+  const items = [...(ltm.adrs ?? []), ...(ltm.patterns ?? [])].filter((i) => i.agents?.some((a) => ['company', agent].includes(a)));
   const parts = [
-    ...(fx ? [factory.taskContext(agent)] : []),
-    ...(items.length ? [`## Lessons from earlier runs\n\n\`\`\`json\n${JSON.stringify(items, null, 2)}\n\`\`\``] : []),
+    company.taskContext(agent),
+    items.length ? `## Lessons from earlier projects\n\n\`\`\`json\n${JSON.stringify(items, null, 2)}\n\`\`\`` : '',
   ].filter(Boolean);
   if (parts.length) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: parts.join('\n\n') } }));
   process.exit(0);
 }
 
-// A new session: rebuild the agents of open runs (they are git-ignored) and show the Orchestrator where they stand
-let openRuns = '';
+// A new session: show the Orchestrator where the open projects stand
+let open = '';
 if (!agent) {
   try {
-    factory.syncAgents();
-    openRuns = factory.runIds().filter((id) => !factory.isFinished(id)).map(factory.statusText).join('\n\n');
+    open = company.openProjects().map(company.statusText).join('\n\n');
   } catch (err) {
-    process.stderr.write(`[session-start] factory runs not loaded: ${err.message}\n`);
+    process.stderr.write(`[session-start] company projects not loaded: ${err.message}\n`);
   }
 }
 
@@ -74,7 +71,7 @@ try {
     '```json',
     JSON.stringify(slice, null, 2),
     '```',
-    ...(openRuns ? ['', '## Open factory runs', '', openRuns] : []),
+    ...(open ? ['', '## Open company projects', '', open] : []),
   ].join('\n');
   process.stdout.write(JSON.stringify({
     hookSpecificOutput: { hookEventName: event, additionalContext: context }

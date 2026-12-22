@@ -7,8 +7,7 @@ dist/
 .DS_Store
 .playwright-mcp/
 .claude/settings.local.json
-# Factory runs stay on this machine: briefs and products may be private, and this repo is public
+# Company projects stay on this machine: briefs and products may be private, and this repo is public
 workspace/
-.claude/factory/
-.claude/memory/runs/
-.claude/agents/factory/
+.claude/projects/
+.claude/memory/projects/
