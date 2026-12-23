@@ -7,3 +7,7 @@ dist/
 .DS_Store
 .playwright-mcp/
 .claude/settings.local.json
+# Company projects stay on this machine: briefs and products may be private, and this repo is public
+workspace/
+.claude/projects/
+.claude/memory/projects/

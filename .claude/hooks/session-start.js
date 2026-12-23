@@ -5,6 +5,7 @@
 // conventions always go in. The Orchestrator sees every agent's items.
 const fs = require('fs');
 const path = require('path');
+const company = require('../../scripts/company');
 
 const MEM_DIR = path.join(__dirname, '..', 'memory');
 const LTM_PATH = process.env.LTM_PATH ?? path.join(MEM_DIR, 'long-term-memory.json');
@@ -27,6 +28,29 @@ try {
 const event = input.hook_event_name === 'SubagentStart' ? 'SubagentStart' : 'SessionStart';
 const agent = event === 'SubagentStart' ? input.agent_type : null;
 
+// Company staff get their task, plus only the LTM items scoped to "company" or to them by name: the stack and
+// conventions in LTM describe the Angular line, not whatever the company is building.
+if (agent?.startsWith(company.PREFIX)) {
+  const ltm = readJson(LTM_PATH, {});
+  const items = [...(ltm.adrs ?? []), ...(ltm.patterns ?? [])].filter((i) => i.agents?.some((a) => ['company', agent].includes(a)));
+  const parts = [
+    company.taskContext(agent),
+    items.length ? `## Lessons from earlier projects\n\n\`\`\`json\n${JSON.stringify(items, null, 2)}\n\`\`\`` : '',
+  ].filter(Boolean);
+  if (parts.length) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: parts.join('\n\n') } }));
+  process.exit(0);
+}
+
+// A new session: show the Orchestrator where the open projects stand
+let open = '';
+if (!agent) {
+  try {
+    open = company.openProjects().map(company.statusText).join('\n\n');
+  } catch (err) {
+    process.stderr.write(`[session-start] company projects not loaded: ${err.message}\n`);
+  }
+}
+
 try {
   const ltm = JSON.parse(fs.readFileSync(LTM_PATH, 'utf8'));
   const keywords = (readJson(WM_PATH, {}).featureKeywords ?? []).map((k) => k.toLowerCase());
@@ -46,7 +70,8 @@ try {
     '',
     '```json',
     JSON.stringify(slice, null, 2),
-    '```'
+    '```',
+    ...(open ? ['', '## Open company projects', '', open] : []),
   ].join('\n');
   process.stdout.write(JSON.stringify({
     hookSpecificOutput: { hookEventName: event, additionalContext: context }

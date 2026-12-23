@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 const fs = require('fs');
 const path = require('path');
+const company = require('../../scripts/company');
 
 const input = JSON.parse(fs.readFileSync(0, 'utf8'));
 const tool = input.tool_name;
@@ -40,6 +41,21 @@ if (tool === 'Bash' && isSubAgent && /\.claude\/memory|update-working-memory/.te
   block('memory is control-plane; only the Orchestrator writes it.');
 }
 
+// 1a. Company projects. The locked project and the human approvals are written by hooks only, for everyone.
+if (['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(tool) && filePath && company.under(company.real('.claude/projects'), realResolve(filePath))) {
+  block('.claude/projects holds locked projects and human approvals; only the hooks write it.');
+}
+if (tool === 'Bash' && isSubAgent && /company\.js|\.claude\/projects/.test(cmd)) block('only the Orchestrator runs scripts/company.js.');
+// Dispatch gate: staff start only on a task whose turn in the flow has come
+if (tool === 'Agent' || tool === 'Task') {
+  const type = input.tool_input?.subagent_type ?? '';
+  if (type.startsWith(company.PREFIX)) {
+    const why = isSubAgent ? 'only the Orchestrator dispatches staff' : company.dispatch(type, input.tool_input?.prompt);
+    if (why) block(why);
+  }
+  process.exit(0);
+}
+
 // 1b. Per-agent Hard Rules. Paths are repo-relative; a trailing '/' means "anything under".
 // Bash for these agents is limited by BASH_ALLOW below, which also forbids file redirection.
 const WRITE_SCOPES = {
@@ -61,6 +77,7 @@ const BASH_ALLOW = {
     'gh pr create', 'gh pr edit', 'gh pr view', 'gh pr checks'],
   'ai-review-agent': [...READ_ONLY, 'git add', 'git commit', 'git push',
     'gh pr view', 'gh pr diff', 'gh pr checks', 'gh pr review', 'gh pr comment', 'gh pr edit'],
+  [company.MANAGER]: READ_ONLY,
   'devops-agent': [...READ_ONLY, ...GIT_WRITE, 'git pull', 'gh pr view', 'gh pr checks', 'gh pr merge',
     'gh run list', 'gh run view', 'gh run watch', 'gh workflow view', 'gh workflow run',
     'gh secret list', 'gh variable list', 'gh api', 'gh issue create'],
@@ -133,7 +150,15 @@ try {
   // Working memory may not exist yet
 }
 
-const allow = isSubAgent && tool === 'Bash' ? BASH_ALLOW[agentType] : null;
+// Company staff (co-*): their rights come from the locked project and last as long as their task runs
+const isStaff = isSubAgent && String(agentType).startsWith(company.PREFIX) && agentType !== company.MANAGER;
+const work = isStaff ? company.currentWork(agentType) : null;
+if (isStaff && !work) block(`${agentType} has no running task.`);
+const projectDirs = work ? [`workspace/${work.p.id}`, work.p.app].map((d) => company.real(d)) : [];
+
+const allow = !isSubAgent || tool !== 'Bash' ? null
+  : work ? [...READ_ONLY, 'cd', ...(work.person.commands ?? [])]
+  : BASH_ALLOW[agentType];
 if (allow) {
   const segs = parseCommand(cmd);
   if (!segs) {
@@ -144,7 +169,11 @@ if (allow) {
     const seg = argv.join(' ');
     if (argv.some((w) => /\.claude|claude\.md/i.test(w))) block('agents may not touch the harness (.claude/, CLAUDE.md) from Bash.');
     if (!starts(seg, allow)) block(`${agentType} may not run "${seg.slice(0, 60)}". Allowed: ${allow.join(', ')}`);
-    if (starts(seg, NEEDS_GO) && wm.stage3?.goNoGo !== 'APPROVED') {
+    if (work && argv[0] === 'cd') {
+      const to = argv.length === 2 ? realResolve(argv[1]) : null;
+      if (!to || !(to === company.real('.') || projectDirs.some((d) => company.under(d, to)))) block('cd only into this project\'s folders or the repo root.');
+    }
+    if (!work && starts(seg, NEEDS_GO) && wm.stage3?.goNoGo !== 'APPROVED') {
       block('production traffic needs the human go/no-go (stage3.goNoGo = APPROVED). Stop and emit READY.');
     }
     if (starts(seg, ['gh api']) && !ghApiReadOnly(argv)) {
@@ -173,6 +202,14 @@ if (isSubAgent && ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(tool) 
   if (target.split(path.sep).includes('.claude') || path.basename(target) === 'claude.md') {
     block('agents may not modify the harness (prompts, hooks, settings).');
   }
+  if (agentType === company.MANAGER && !/^workspace\/[a-z0-9-]+\/project\.json$/.test(path.relative(company.real('.'), target).split(path.sep).join('/'))) {
+    block(`${agentType} may only write workspace/<id>/project.json`);
+  }
+  if (work) {
+    // Research and review staff have no writes, so they can write just their own reports
+    const mine = [...work.person.writes, ...work.task.outputs];
+    if (company.isHarness(target) || !mine.some((w) => company.under(company.real(w), target))) block(`${agentType} may only write to: ${mine.join(', ')}`);
+  }
   const scopes = WRITE_SCOPES[agentType];
   if (scopes && !under(scopes)) block(`${agentType} may only write to: ${scopes.join(', ')}`);
 }
@@ -188,7 +225,7 @@ if (tool === 'Bash') {
 }
 
 // 3. Green-retry cap (read counter the Orchestrator maintains)
-if ((wm.stage1?.greenRetries ?? 0) > 3) {
+if (!isStaff && (wm.stage1?.greenRetries ?? 0) > 3) {
   block('green-retry cap hit — escalate to human, do not loop.');
 }
 
