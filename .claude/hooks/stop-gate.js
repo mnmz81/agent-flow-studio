@@ -3,6 +3,8 @@
 //   0. Company: a valid project.json from co-project-manager opens the project; the result of any other staff
 //      member is checked against their task and recorded. This runs outside the Bash sandbox, so it executes no
 //      command that an agent wrote.
+//      In auto mode staff end with the SubagentHandback tool, and by SubagentStop it is too late to refuse. So this
+//      also runs before that tool (PreToolUse), and records the result there.
 // For the 4 Angular pipeline agents:
 //   1. Validate the signal (scripts/validate-signal.js): format, required outputs, SRS Gate 0-1,
 //      AC → test traceability, coverage threshold.
@@ -39,12 +41,20 @@ function finalText() {
   } catch {}
   return last;
 }
-const text = finalText();
 const refuse = (errors) => {
   process.stderr.write(`[stop-gate] Not done yet. Fix these, then end again with a corrected signal:\n- ${errors.join('\n- ')}\n`);
   process.exit(2);
 };
 
+if (input.hook_event_name === 'PreToolUse') {
+  if (agent !== company.MANAGER && String(agent).startsWith(company.PREFIX)) {
+    const errors = company.handback(agent, extractSignal(String(input.tool_input?.message ?? '')));
+    if (errors.length) refuse(errors);
+  }
+  process.exit(0);
+}
+
+const text = finalText();
 if (agent === company.MANAGER) {
   const id = extractSignal(text)?.projectId;
   const errors = [];

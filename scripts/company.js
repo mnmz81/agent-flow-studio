@@ -24,6 +24,7 @@ const PREFIX = 'co-';
 const MANAGER = `${PREFIX}project-manager`;
 const MAX_ATTEMPTS = 4;
 const FORM_RETRIES = 2; // results refused only for their form that do not use up an attempt
+const HANDBACK_TRIES = 3;
 const DOC_LIMIT = { small: 12_000, standard: 40_000 }; // characters per document
 // Decided before the project opens: each of these, found out late, sends the whole plan back
 const LIMITS = ['providers', 'budget', 'downloads', 'privacy'];
@@ -219,7 +220,7 @@ function dispatch(type, prompt) {
   if (PREFIX + t.agent !== type) return `${taskId} belongs to ${PREFIX}${t.agent}`;
   const why = blockers(p, t);
   if (why.length) return `${taskId} cannot start: ${why.join('; ')}`;
-  setTask(id, taskId, { status: 'RUNNING', attempts: getTask(id, taskId).attempts + 1 });
+  setTask(id, taskId, { status: 'RUNNING', attempts: getTask(id, taskId).attempts + 1, handbacks: 0 });
   return null;
 }
 
@@ -371,6 +372,17 @@ function complete(type, signal, lastChance = false) {
   return [];
 }
 
+// PreToolUse on SubagentHandback: same as complete, but this tool can be refused more than once, so count the
+// refusals here. After HANDBACK_TRIES the failure is recorded and the agent may end.
+function handback(type, signal) {
+  const work = currentWork(type);
+  if (!work) return [];
+  const { p, task: t } = work;
+  const tries = (getTask(p.id, t.id).handbacks ?? 0) + 1;
+  setTask(p.id, t.id, { handbacks: tries });
+  return complete(type, signal, tries >= HANDBACK_TRIES);
+}
+
 // UserPromptSubmit: the only way an approval is recorded. The whole prompt must be the phrase, so quoted
 // text, tool output or a longer message never counts.
 function humanSays(prompt) {
@@ -412,7 +424,7 @@ function statusText(id) {
 }
 
 module.exports = { ROOT, PREFIX, MANAGER, COMPANY, real, under, isHarness, validateCompany, validateProject, openProject, openProjects, currentWork,
-  dispatch, taskContext, complete, humanSays, statusText, getTask, load };
+  dispatch, taskContext, complete, handback, humanSays, statusText, getTask, load };
 
 if (require.main === module) {
   const [cmd, id, taskId, ...rest] = process.argv.slice(2);

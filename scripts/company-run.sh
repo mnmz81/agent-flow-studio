@@ -24,10 +24,11 @@ Nobody is at the keyboard. Go on until the human must answer, approve or release
 Never type or simulate \`approve\` or \`go\`. Do not push, publish or deploy. Do not read .env files. Do not change the company itself.
 ${2:-}"
 code=0
-# acceptEdits, not auto: auto mode interferes with the hook that records results
-printf '%s' "$prompt" | claude -p --permission-mode acceptEdits --add-dir "$app" --output-format stream-json --verbose "${@:3}" > "$log" 2> "$log.err" || code=$?
+# auto, not acceptEdits: a run started from the desktop app is held to auto, and falls back to asking otherwise
+printf '%s' "$prompt" | claude -p --permission-mode auto --add-dir "$app" --output-format stream-json --verbose "${@:3}" > "$log" 2> "$log.err" || code=$?
 
 echo "log: $log (exit $code)"
+grep -m1 '"subtype":"init"' "$log" | grep -q '"permissionMode":"default"' && echo 'warning: the run was in default mode, so edits were refused' >&2
 node -e '
 const r = require("fs").readFileSync(process.argv[1], "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((d) => d.type === "result").pop();
 if (!r) { console.error("the run ended without a result"); process.exit(1); }

@@ -94,7 +94,17 @@ try {
   write('transcript.jsonl', JSON.stringify({ message: { content: [{ type: 'tool_use', name: 'SubagentHandback', input: { message: JSON.stringify(pass('T1')) } }] } }));
   stop(who('T1'), {}, { last_assistant_message: 'Handed back.', agent_transcript_path: path.join(TMP, 'transcript.jsonl') });
   step(state('T1').status === 'DONE', 'a result handed back through SubagentHandback is read from the transcript');
+  // In auto mode the result is checked before the hand-back leaves, so a bad one can still be refused
+  const handback = (id, signal) => hook('stop-gate.js', { hook_event_name: 'PreToolUse', tool_name: 'SubagentHandback', agent_id: 'a1', agent_type: who(id), tool_input: { message: JSON.stringify(signal) } });
   files('T2');
+  step(/one entry per point/.test(handback('T2', pass('T2', { evidence: [] })).err) && state('T2').status === 'RUNNING', 'a bad hand-back is refused and the task keeps running');
+  handback('T2', {});
+  step(handback('T2', {}).code === 0 && state('T2').status === 'PENDING', 'the third bad hand-back is recorded as a failure instead of looping');
+  start('T2');
+  step(handback('T2', pass('T2', { verdict: 'BLOCKED', questions: ['Rent?'] })).code === 0 && state('T2').status === 'BLOCKED', 'a good hand-back is recorded before the agent ends');
+  step(stop(who('T2'), {}, { last_assistant_message: '' }).code === 0 && state('T2').status === 'BLOCKED', 'and its stop afterwards changes nothing');
+  cli('tell', ID, 'T2', 'Go on');
+  start('T2');
   stop(who('T2'), pass('T2', { verdict: 'BLOCKED', questions: ['Rent or lend?'] }));
   step(start('T3').code === 2 && start('T2').code === 2 && /Rent or lend\?/.test(cli('status', ID).stdout), 'BLOCKED surfaces the question and holds the flow');
   cli('tell', ID, 'T2', 'Only lending');

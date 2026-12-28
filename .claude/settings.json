@@ -97,6 +97,12 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "matcher": "SubagentHandback",
+        "hooks": [
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-gate.js\"", "timeout": 60 }
+        ]
       }
     ],
     "SubagentStop": [
