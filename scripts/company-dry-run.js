@@ -212,6 +212,10 @@ try {
   step(first.status === 0 && get() === 'old', 'a server starts in the background', first.stderr);
   serve('start', port, TMP, ...app('new'));
   step(get() === 'new', 'starting again replaces the old one');
+  const pid = path.join(os.tmpdir(), `company-serve-${port}.pid`);
+  fs.renameSync(pid, `${pid}.x`);
+  step(/still taken/.test(serve('stop', port).stderr), 'a server it cannot stop is reported, not called stopped');
+  fs.renameSync(`${pid}.x`, pid);
   serve('stop', port);
   step(get() === 'down', 'and it can be stopped');
   step(/boom/.test(serve('start', port, TMP, 'node', '-e', 'throw new Error("boom")').stderr), 'a server that crashes reports its log');

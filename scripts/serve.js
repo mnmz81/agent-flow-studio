@@ -35,8 +35,9 @@ async function main() {
     throw new Error('usage: serve.js start <port> <folder> <command...> | stop <port>');
   }
   await stop();
-  if (cmd === 'stop') return console.log(`Port ${port} is free of servers started here.`);
-  if (await answers()) throw new Error(`port ${port} is taken by a program this script did not start`);
+  // The sandbox of a later command may not be allowed to end a server that an earlier one started: say so
+  if (await answers()) throw new Error(`port ${port} is still taken, by a server this script could not stop or did not start. Use another port and report it`);
+  if (cmd === 'stop') return console.log(`Port ${port} is free.`);
   const log = fs.openSync(`${base}.log`, 'w');
   // A small parent process leads the group, passes the output on, and ends everything after an hour
   const keeper = `const c=require('child_process').spawn(process.argv[1],process.argv.slice(2),{stdio:'inherit'});` +
