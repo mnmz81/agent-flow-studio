@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run an open company project with nobody at the keyboard, until the human must answer or approve.
 # Usage: scripts/company-run.sh <project-id> [extra instructions] [claude options...]
-#   Commands such as pytest need the human's yes, and nobody is there to give it. Once they agreed, pass them:
+#   It runs in auto mode: Claude Code decides on each command. Commands the human agreed to can be passed as allowed:
 #   company-run.sh my-app "" --allowedTools "Bash(pytest *)". The gate and the sandbox still apply.
 #   The log goes to workspace/<id>/runs/. Prints the final report, the cost and the calls that were refused.
 #   A Python product: if its folder has a .venv, python3 and pytest come from there.
@@ -24,8 +24,9 @@ Nobody is at the keyboard. Go on until the human must answer, approve or release
 Never type or simulate \`approve\` or \`go\`. Do not push, publish or deploy. Do not read .env files. Do not change the company itself.
 ${2:-}"
 code=0
+# Nothing leaves this machine from an unattended run, so git push and gh are off for everyone in it.
 # auto, not acceptEdits: a run started from the desktop app is held to auto, and falls back to asking otherwise
-printf '%s' "$prompt" | claude -p --permission-mode auto --add-dir "$app" --output-format stream-json --verbose "${@:3}" > "$log" 2> "$log.err" || code=$?
+printf '%s' "$prompt" | claude -p --permission-mode auto --add-dir "$app" --disallowedTools "Bash(git push)" "Bash(git push *)" "Bash(gh *)" --output-format stream-json --verbose "${@:3}" > "$log" 2> "$log.err" || code=$?
 
 echo "log: $log (exit $code)"
 grep -m1 '"subtype":"init"' "$log" | grep -q '"permissionMode":"default"' && echo 'warning: the run was in default mode, so edits were refused' >&2
