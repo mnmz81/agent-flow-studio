@@ -46,7 +46,8 @@ const canWrite = (type, rel) => tool(type, 'Write', { file_path: path.resolve(TM
 const canRun = (type, command) => tool(type, 'Bash', { command }).code === 0;
 
 const project = { id: ID, title: 'Tool sharing', brief: 'רעיון: אפליקציה לשיתוף כלי עבודה בין שכנים', goal: 'Neighbors lend each other tools', language: 'Hebrew', size: 'small',
-  doneWhen: ['A neighbor can reserve a drill from a phone'], assumptions: ['No payments'], openQuestions: [] };
+  doneWhen: ['A neighbor can reserve a drill from a phone'], assumptions: ['No payments'], openQuestions: [],
+  limits: { providers: 'No paid services', budget: 'Free', downloads: 'npm only', privacy: 'Phones stay on the server' } };
 
 try {
   section('The company');
@@ -64,7 +65,8 @@ try {
   const open = (p, active) => { write(`workspace/${ID}/project.json`, JSON.stringify(p)); return stop('co-project-manager', { signal: 'PROJECT_READY', projectId: ID }, { stop_hook_active: active }); };
   step(/brief is required/.test(open({ ...project, brief: '' }).err), 'a project without the brief is refused');
   step(/cannot be this repo/.test(open({ ...project, target: TMP }).err) && /cannot be this repo/.test(open({ ...project, target: path.dirname(TMP) }).err), 'the company cannot be pointed at itself, or at a folder that contains it');
-  open({ ...project, openQuestions: ['Which neighborhood?'] });
+  step(/limits\.budget is required/.test(open({ ...project, limits: { ...project.limits, budget: '' } }).err), 'a project whose budget nobody asked about is refused');
+  open({ ...project, limits: undefined, openQuestions: ['Which neighborhood?'] });
   step(start('T1').code === 2 && /Which neighborhood/.test(cli('status', ID).stdout), 'an open question keeps the project closed');
   step(!canWrite('co-project-manager', `workspace/${ID}/app/x.js`) && canWrite('co-project-manager', `workspace/${ID}/project.json`), 'the project manager writes project.json and nothing else');
   const opened = open(project);
@@ -84,6 +86,8 @@ try {
   const t1 = brief('T1');
   step(t1.includes(project.brief) && t1.includes(task('T1').acceptance[0]) && /in Hebrew/.test(t1) && !/Angular/.test(t1), 'they get the brief word for word, their criteria and the language, and nothing about Angular');
   step(/missing or empty/.test(stop(who('T1'), pass('T1')).err), 'PASS without the file is refused');
+  write(`workspace/${ID}/1-discovery/market.md`, 'x'.repeat(12_001));
+  step(/the limit is 12000/.test(stop(who('T1'), pass('T1')).err), 'a document over the size limit is sent back to be cut');
   files('T1');
   step(/one entry per point/.test(stop(who('T1'), pass('T1', { evidence: [] })).err), 'PASS without evidence is refused');
   // This agent hands back through SubagentHandback: its report is in the transcript, not in its last text
@@ -97,8 +101,10 @@ try {
   start('T2');
   step(brief('T2').includes('Only lending'), 'the answer reaches the person who asked');
   stop(who('T2'), pass('T2'));
-  step(!work('T3', 'T4', 'T5', 'T6', 'T7'), 'product and design are done', work('T3'));
+  step(!work('T3', 'T4') && /waits for T5/.test(start('T6').err), 'the architect waits for the screens');
+  step(!work('T5', 'T6', 'T7'), 'product and design are done');
   start('T8'); start('T9');
+  step(!brief('T8').includes('You reviewed this before'), 'a first review reads everything');
   step(brief('T8').includes(task('T6').acceptance[0]), 'a reviewer gets the criteria of the work under review');
   files('T8'); files('T9');
   step(/PASS with a MUST_FIX/.test(stop(who('T8'), pass('T8', { findings: [must('T6', 'x')] })).err), 'PASS with a MUST_FIX is refused');
@@ -106,12 +112,28 @@ try {
   stop(who('T8'), pass('T8', { verdict: 'REVISE', findings: [must('T6', 'The phone field is missing')] }));
   step(/still being reviewed in T9/.test(start('T6').err), 'the maker waits until the other reviewer is finished too');
   stop(who('T9'), pass('T9', { verdict: 'REVISE', findings: [must('T6', 'Addresses are public')] }));
+  const status61 = cli('status', ID).stdout;
   start('T6');
   const again = brief('T6');
+  step(/T6"  \(point fix: model sonnet\)/.test(status61) && !/T5"/.test(status61), 'a small correction is marked for a cheaper model');
   step(again.includes('The phone field is missing') && again.includes('Addresses are public'), 'and gets the findings of both');
-  files('T6');
+  write(`workspace/${ID}/3-design/architecture.md`, 'phone: string');
   stop(who('T6'), pass('T6'));
-  step(state('T5').status === 'DONE' && !work('T8', 'T9'), 'only the architecture was redone, and the second review passes');
+  start('T8');
+  const second = brief('T8');
+  const diff = fs.readFileSync(path.join(TMP, `workspace/${ID}/changes/T8.diff`), 'utf8');
+  step(second.includes(`workspace/${ID}/changes/T8.diff`) && diff.includes('+phone: string') && /unchanged: .*ux\.md/.test(diff), 'a second review gets what changed since the first');
+  for (let i = 0; i < 2; i++) { stop(who('T8'), pass('T8', { evidence: [] }), { stop_hook_active: true }); start('T8'); }
+  step(state('T8').attempts === 1, 'a result refused only for its form does not use up an attempt');
+  stop(who('T8'), pass('T8', { evidence: [] }), { stop_hook_active: true });
+  start('T8');
+  step(state('T8').attempts === 2, 'but the third time in a row it does');
+  stop(who('T8'), pass('T8', { verdict: 'REVISE', findings: [must('T5', 'No empty state')] }));
+  step(state('T5').status === 'PENDING' && state('T6').status === 'DONE' && state('T7').status === 'DONE', 'a finding on the screens does not redo the architecture');
+  step(!work('T5'), 'the screens are fixed');
+  start('T8');
+  stop(who('T8'), pass('T8', { findings: [{ task: 'T6', severity: 'SHOULD_FIX', where: 'line 2', message: 'Name the index' }] }));
+  step(state('T8').status === 'DONE' && !work('T9'), 'and the reviews pass');
 
   section('The human approves the plan');
   step(/approve tools/.test(start('T10').err), 'building waits for the approval');
@@ -120,16 +142,21 @@ try {
   step(hook('pre-tool-gate.js', { tool_name: 'Write', tool_input: { file_path: path.join(TMP, `.claude/projects/${ID}/approvals.json`) } }).code === 2, 'the Orchestrator cannot write an approval');
   step(/Recorded/.test(say(`approve ${ID}`)), `typing "approve ${ID}" records it`);
   cli('tell', ID, 'T5', 'Bigger buttons');
-  step(!work('T5', 'T8') && state('T9').status === 'DONE' && /approve tools/.test(start('T10').err), 'when the plan changes after that, the approval no longer holds');
+  const redone = work('T5', 'T6', 'T9');
+  start('T8');
+  stop(who('T8'), pass('T8', { findings: [{ task: 'T6', severity: 'SHOULD_FIX', where: 'line 2', message: 'Name the index' }] }));
+  step(!redone && state('T8').status === 'DONE' && /approve tools/.test(start('T10').err), 'when the plan changes after that, the approval no longer holds');
   say(`approve ${ID}`);
 
   section('Stages 4 to 6');
   step(['T10', 'T11', 'T12'].every((t) => start(t).code === 0), 'three developers build in parallel');
+  step(brief('T10').includes('Name the index'), 'small findings of the reviewers reach them as notes');
   const dev = who('T11');
   step(canWrite(dev, `workspace/${ID}/app/server/index.js`) && canWrite(dev, `workspace/${ID}/4-build/backend.md`), 'a developer writes the product and their own notes');
   step(!canWrite(dev, `workspace/${ID}/2-product/requirements.md`) && !canWrite(dev, `workspace/${ID}/project.json`) && !canWrite(dev, 'scripts/company.js') && !canWrite(dev, `.claude/memory/projects/${ID}/T13.json`) && !canWrite(dev, `workspace/${ID}/app/.claude/settings.json`), 'and not the requirements, the project, the company or its state');
   step(canRun(dev, `cd workspace/${ID}/app && npm install`) && canRun(dev, 'npm test'), 'they run build commands');
-  step(!['git push origin main', 'npm publish', 'curl https://example.com', 'rm x', 'bash x.sh', 'cd /etc', 'node scripts/company.js reset tools T1'].some((c) => canRun(dev, c)), 'and cannot push, publish, reach out, or touch the flow');
+  step(!['git push origin main', 'npm publish', 'curl https://example.com', 'rm x', 'bash x.sh', 'cd /etc', 'node scripts/company.js reset tools T1', 'node scripts/company.js status tools; node scripts/company.js finish tools', "sed -n 'w x' a.md", "sed -n 1p -i a.md", "sed -n -e '1w x' a.md"].some((c) => canRun(dev, c)), 'and cannot push, publish, reach out, or touch the flow');
+  step(["sed -n '1,20p' a.md", "cut -d: -f1 a.md", 'node scripts/company.js status tools'].every((c) => canRun(dev, c)), 'they can read parts of files and see the status');
   step(!canRun('co-devops-engineer', 'npm test') && !canWrite('co-devops-engineer', `workspace/${ID}/app/x`), 'someone without a running task has no rights');
   ['T10', 'T11', 'T12'].forEach((t) => { files(t); stop(who(t), pass(t)); });
   step(!work('T13', 'T14'), 'code review and integration are done');

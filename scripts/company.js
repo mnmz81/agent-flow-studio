@@ -14,6 +14,7 @@
 //   .claude/memory/projects/<id>/ one JSON per task (one file each, so parallel agents never race)
 const fs = require('fs');
 const path = require('path');
+const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(process.env.COMPANY_ROOT ?? path.join(__dirname, '..'));
 const COMPANY = path.join(__dirname, '..', '.claude', 'company.json');
@@ -22,6 +23,10 @@ const STATE = path.join(ROOT, '.claude', 'memory', 'projects');
 const PREFIX = 'co-';
 const MANAGER = `${PREFIX}project-manager`;
 const MAX_ATTEMPTS = 4;
+const FORM_RETRIES = 2; // results refused only for their form that do not use up an attempt
+const DOC_LIMIT = { small: 12_000, standard: 40_000 }; // characters per document
+// Decided before the project opens: each of these, found out late, sends the whole plan back
+const LIMITS = ['providers', 'budget', 'downloads', 'privacy'];
 const SIZES = {
   small: 'This is a small job. Go through your whole checklist, but keep every document to about one page and add nothing the brief does not need.',
   standard: 'This is a full product. Be thorough, and still write only what a teammate will use.',
@@ -83,8 +88,8 @@ function validateCompany({ staff, flow }) {
     const reviewers = flow.filter((r) => list(r.reviews).includes(t.id));
     need(kindOf(t) !== 'make' || reviewers.length, `${t.id}: nobody reviews it`);
     for (const f of t.outputs) need(!flow.some((o) => o !== t && o.outputs.includes(f)), `${t.id}: ${f} is written by another task too`);
-    // Nothing is built on work that no reviewer has passed yet
-    for (const n of flow) if (kindOf(t) === 'make' && n.dependsOn.includes(t.id) && kindOf(n) !== 'review') need(reviewers.some((r) => ancestors(flow, n.id).has(r.id)), `${n.id}: builds on ${t.id} before its review`);
+    // Nothing is built on work that no reviewer has passed yet. Drafts that one reviewer compares may follow each other.
+    for (const n of flow) if (kindOf(t) === 'make' && n.dependsOn.includes(t.id) && kindOf(n) !== 'review' && !reviewers.some((r) => r.reviews.includes(n.id))) need(reviewers.some((r) => ancestors(flow, n.id).has(r.id)), `${n.id}: builds on ${t.id} before its review`);
   }
   return errors;
 }
@@ -99,6 +104,7 @@ function validateProject(p) {
   need(Object.hasOwn(SIZES, p.size ?? ''), `size must be ${Object.keys(SIZES).join(' or ')}`);
   need(list(p.doneWhen).length > 0 && p.doneWhen.every(isText), 'doneWhen needs at least one observable condition');
   for (const f of ['assumptions', 'openQuestions']) need(Array.isArray(p[f]) && p[f].every(isText), `${f} must be an array of strings (may be empty)`);
+  if (!list(p.openQuestions).length) for (const f of LIMITS) need(isText(p.limits?.[f]), `limits.${f} is required: the human's answer, or why it does not matter here. If you do not know, ask in openQuestions`);
   if (p.target !== undefined && need(isText(p.target) && path.isAbsolute(p.target), 'target must be the absolute path of the existing project')) {
     const t = real(p.target);
     need(fs.existsSync(p.target) && fs.statSync(p.target).isDirectory(), `target ${p.target} is not a folder`);
@@ -129,6 +135,12 @@ function openProject(p) {
 // ---- Task state
 const getTask = (id, t) => readJson(path.join(STATE, id, `${t}.json`), { status: 'PENDING', attempts: 0, version: 0 });
 const setTask = (id, t, patch) => writeJson(path.join(STATE, id, `${t}.json`), { ...getTask(id, t), ...patch });
+// A few review findings on finished work: a point fix, not a new design
+const isPointFix = (p, t) => {
+  const st = getTask(p.id, t.id);
+  const must = list(st.findings).filter((f) => f.severity === 'MUST_FIX').length;
+  return Boolean(st.sentBack) && p.staff[t.agent].kind === 'make' && must > 0 && must <= 3;
+};
 const isDone = (id, t) => getTask(id, t).status === 'DONE';
 
 // What an approval was given for: the version of everything the task stands on. When any of it is redone, the
@@ -139,6 +151,31 @@ const releaseScope = (p, agent) => new Set(p.flow.filter((t) => t.agent === agen
 const approvals = (id) => readJson(path.join(LOCKED, id, 'approvals.json'), {});
 const planApproved = (p) => approvals(p.id).plan === stamp(p, planScope(p));
 const released = (p, agent) => approvals(p.id)[agent] === stamp(p, releaseScope(p, agent));
+
+// What a reviewer saw last time, so that the next round reads the changes and not everything again.
+// Documents only: a reviewer of code finds the changed files in the maker's notes.
+const seenFile = (id, reviewer, rel) => path.join(STATE, id, 'seen', reviewer, rel.replace(/[\\/]/g, '_'));
+const reviewedFiles = (p, t) => list(t.reviews).flatMap((r) => p.flow.find((x) => x.id === r).outputs);
+const isFile = (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } };
+function rememberSeen(p, t) {
+  for (const rel of reviewedFiles(p, t)) {
+    const from = path.resolve(ROOT, rel);
+    const to = seenFile(p.id, t.id, rel);
+    if (!isFile(from)) continue;
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.copyFileSync(from, to);
+  }
+}
+// Writes workspace/<id>/changes/<task>.diff and returns its path, or null when this is the first round
+function changesSince(p, t) {
+  const seen = reviewedFiles(p, t).filter((rel) => isFile(seenFile(p.id, t.id, rel)));
+  if (!seen.length) return null;
+  const diff = seen.map((rel) => spawnSync('git', ['diff', '--no-index', '--no-color', seenFile(p.id, t.id, rel), path.resolve(ROOT, rel)], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).stdout || `unchanged: ${rel}\n`).join('\n');
+  const out = `workspace/${p.id}/changes/${t.id}.diff`;
+  fs.mkdirSync(path.dirname(path.join(ROOT, out)), { recursive: true });
+  fs.writeFileSync(path.join(ROOT, out), diff);
+  return out;
+}
 
 // The one task a staff member is on. Their rights last exactly as long as it runs.
 function currentWork(type) {
@@ -195,6 +232,11 @@ function taskContext(type) {
   const before = p.flow.filter((x) => ancestors(p.flow, t.id).has(x.id)).map((x) =>
     `- ${x.stage}, ${x.agent}: ${x.outputs.map((o) => `\`${o}\``).join(', ')}${t.dependsOn.includes(x.id) && getTask(p.id, x.id).summary ? `\n  ${getTask(p.id, x.id).summary}` : ''}`);
   const reviewed = list(t.reviews).map((r) => { const x = p.flow.find((y) => y.id === r); return `- **${r}** ${x.title} (${x.agent})\n${x.acceptance.map((c) => `  - ${c}`).join('\n')}`; });
+  const changes = changesSince(p, t);
+  // Small review findings do not send a plan back; the people who build get them as a list instead
+  const notes = t.gate === 'plan' ? p.flow.filter((x) => ancestors(p.flow, t.id).has(x.id) && list(x.reviews).length)
+    .flatMap((x) => list(getTask(p.id, x.id).findings).filter((f) => f.severity !== 'MUST_FIX')) : [];
+  const limits = LIMITS.filter((f) => p.limits?.[f]).map((f) => `${f}: ${p.limits[f]}`);
   const section = (title, body) => (body ? ['', `### ${title}`, '', body] : []);
   return [
     `## Your task: ${t.id}, ${t.title}`, '',
@@ -203,11 +245,20 @@ function taskContext(type) {
     ...section('The brief, word for word', p.brief),
     ...section('Goal', `${p.goal}\n\nDone when:\n${bullets(p.doneWhen)}`),
     ...section('Assumptions', bullets(p.assumptions)),
+    ...section('Limits the human set. Do not plan outside them', bullets(limits)),
     ...section('What the human said since', bullets(st.human)),
     ...section('Work so far. Read what bears on your task; nobody will repeat it to you', before.join('\n')),
     ...section('Write', bullets(t.outputs)),
     ...section('Your task is done when', t.acceptance.map((c, i) => `${i + 1}. ${c}`).join('\n')),
     ...section('Work you review, with the criteria it must meet', reviewed.join('\n')),
+    ...section('You reviewed this before', changes && [
+      `- Read \`${changes}\` first: what changed in the documents since your last round. Open a full file only where a change leads you to it.`,
+      '- For code, the maker\'s notes name the files that changed.',
+      '- Your last report is still in your output file. Edit it where the changes matter, and do not write it again.',
+      '- Smaller findings of your last round that are still open go into `findings` again: the next person sees only this round.',
+      '- About text that did not change, add only a MUST_FIX.',
+    ].join('\n')),
+    ...section('Notes from the plan reviews. Handle the ones about your part', notes.map((f) => `- ${f.severity} ${f.task ?? ''} ${f.where ?? ''}: ${f.message}`).join('\n')),
     ...section('Findings from the last round. Fix every MUST_FIX', list(st.findings).map((f) => `- ${f.severity} ${f.where ?? ''}: ${f.message}`).join('\n')),
     ...section('Why your last attempt did not count', st.note),
     ...section('Rules of the company', [
@@ -218,8 +269,10 @@ function taskContext(type) {
       `- Write everything a person will read in ${p.language}. Code, file names and ids stay in English.`,
       `- You may write: ${[...new Set([...person.writes, ...t.outputs])].map((w) => `\`${w}\``).join(', ')}.${person.writes.length ? ' Inside the product, touch only folders the architecture gives you.' : ''}`,
       person.kind === 'research' ? '- You have no Bash.'
-        : `- In Bash you may run \`cd\` inside the project, \`ls cat head tail grep wc sort jq\`, \`git status|log|diff|show\`${list(person.commands).length ? ` and: ${person.commands.map((c) => `\`${c}\``).join(', ')}` : ''}. No \`$\`, backticks, globs or \`<\` \`>\` redirection: write files with the Write tool.`,
+        : `- In Bash you may run \`cd\` inside the project, \`ls cat head tail grep wc sort jq cut echo\`, \`sed -n 'FROM,TOp' file\`, \`git status|log|diff|show\`${list(person.commands).length ? ` and: ${person.commands.map((c) => `\`${c}\``).join(', ')}` : ''}. No \`$\`, backticks, globs or \`<\` \`>\` redirection: write files with the Write tool.`,
       ...(list(person.commands).includes('node') ? [`- Start a server only with \`node ${path.join(ROOT, 'scripts/serve.js')} start <port> <folder> <command...>\`, for example \`start 4200 ${p.app} npm start -- --port 4200\`, and stop it with \`stop <port>\` when you are done. It replaces a server left from an earlier round, so you never test old code.`] : []),
+      ...(p.limits ? [`- Keep each document under ${DOC_LIMIT[p.size].toLocaleString('en-US')} characters. Write how things are now. What changed in which round goes in your summary, never in the document.`] : []),
+      '- When you fix findings, change only what they name.',
       '- A blocked call answers `[gate] ...`. Change the approach, do not retry it.',
     ].join('\n')),
     ...section('Finish', [
@@ -231,13 +284,14 @@ function taskContext(type) {
       '  "findings": [], "questions": [] }',
       '```', '',
       '- `PASS`: the files exist and every point holds.',
-      ...(reviewed.length ? [`- \`REVISE\`: something must go back. Each finding is \`{"task": "${t.reviews[0]}", "severity": "MUST_FIX", "where": "file:line or section", "message": "what is wrong, how you saw it, what would fix it"}\`. Severity: MUST_FIX, SHOULD_FIX or NIT. Write your report file in this case too.`] : []),
+      `- Each finding is an object with all four fields: \`{"task": "${t.reviews?.[0] ?? t.id}", "severity": "SHOULD_FIX", "where": "file:line or section", "message": "what is wrong and what would fix it"}\`. ${reviewed.length ? 'Severity: MUST_FIX, SHOULD_FIX or NIT.' : 'You do not review, so severity is SHOULD_FIX or NIT. Something the human must approve goes in the summary.'}`,
+      ...(reviewed.length ? [`- \`REVISE\`: something must go back, so at least one finding is a MUST_FIX. MUST_FIX means the next person would be stuck, or would build or ship the wrong thing. With only smaller findings use PASS and list them: ${t.stage < '4' ? 'the people who build get them' : 'they are shown to the human'}. Write your report file in this case too.`] : []),
       '- `BLOCKED`: you cannot go on without the human. `questions` says exactly what you need.',
     ].join('\n')),
   ].join('\n');
 }
 
-function validateResult(t, s) {
+function validateResult(p, t, s, lastChance) {
   if (!s) return ['no completion signal: end with the ```json block from "Finish"'];
   const errors = [];
   const need = (ok, msg) => { if (!ok) errors.push(msg); };
@@ -251,17 +305,22 @@ function validateResult(t, s) {
       let size = 0;
       try { size = fs.statSync(path.resolve(ROOT, o)).size; } catch {}
       need(size > 0, `output ${o} is missing or empty`);
+      // Asked for once and then let through: a long document is no reason to lose the work
+      if (p.limits && !lastChance && o.endsWith('.md') && size > 0) {
+        const chars = fs.readFileSync(path.resolve(ROOT, o), 'utf8').length;
+        need(chars <= DOC_LIMIT[p.size], `${o} has ${chars} characters, the limit is ${DOC_LIMIT[p.size]}. Cut history, repetition and what no teammate needs`);
+      }
     }
   }
   const findings = list(s.findings);
-  for (const f of findings) need(f && ['MUST_FIX', 'SHOULD_FIX', 'NIT'].includes(f.severity) && isText(f.message), 'each finding needs a severity (MUST_FIX, SHOULD_FIX, NIT) and a message');
+  for (const f of findings) need(f && ['MUST_FIX', 'SHOULD_FIX', 'NIT'].includes(f.severity) && isText(f.message), 'each finding needs task, severity (MUST_FIX, SHOULD_FIX, NIT), where and message');
   const must = findings.filter((f) => f?.severity === 'MUST_FIX');
   if (s.verdict === 'PASS') {
     need(list(s.evidence).length === t.acceptance.length && s.evidence.every(isText), `evidence needs one entry per point of "done when" (${t.acceptance.length})`);
-    need(!must.length, 'PASS with a MUST_FIX finding');
+    need(!must.length, review ? 'PASS with a MUST_FIX finding' : 'PASS with a MUST_FIX finding: you do not review, so use SHOULD_FIX or NIT');
   }
   if (s.verdict === 'REVISE') {
-    need(must.length > 0, 'REVISE needs at least one MUST_FIX finding');
+    need(must.length > 0, 'REVISE needs at least one MUST_FIX finding. Do not raise a severity for this: with smaller findings use PASS and list them');
     for (const f of must) need(t.reviews.includes(f.task), `each MUST_FIX finding names the reviewed task it is about (${t.reviews.join(', ')})`);
   }
   return errors;
@@ -269,9 +328,13 @@ function validateResult(t, s) {
 
 // Send a task back, with everything already done on top of it. Only the task itself keeps its attempt count:
 // the others are redone through no fault of their own.
-function reopen(p, id, patch) {
-  setTask(p.id, id, { status: 'PENDING', ...patch });
-  for (const t of p.flow) if (ancestors(p.flow, t.id).has(id) && isDone(p.id, t.id)) setTask(p.id, t.id, { status: 'PENDING', attempts: 0, findings: [] });
+// While the plan is written, a review finding sends back its document and the reviews on top of it. The other
+// documents stay: the reviewer compares them again and sends back the ones that no longer fit. A change by the
+// human, and every fix to the product, redoes everything after it.
+function reopen(p, id, patch, byReview = false) {
+  setTask(p.id, id, { status: 'PENDING', sentBack: byReview, ...patch });
+  const narrow = byReview && planScope(p).has(id);
+  for (const t of p.flow) if (!(narrow && planScope(p).has(t.id) && !list(t.reviews).length) && ancestors(p.flow, t.id).has(id) && isDone(p.id, t.id)) setTask(p.id, t.id, { status: 'PENDING', attempts: 0, findings: [] });
 }
 
 // SubagentStop: returns errors that keep the agent running, or [] after recording its result.
@@ -280,13 +343,16 @@ function complete(type, signal, lastChance = false) {
   const work = currentWork(type);
   if (!work) return [];
   const { p, task: t } = work;
-  const errors = validateResult(t, signal);
+  const errors = validateResult(p, t, signal, lastChance);
   if (errors.length) {
     if (!lastChance) return errors;
-    setTask(p.id, t.id, { status: 'PENDING', note: errors.join('; ') });
+    const st = getTask(p.id, t.id);
+    const formOnly = Boolean(signal) && !errors.some((e) => e.startsWith('output ')) && (st.formFails ?? 0) < FORM_RETRIES;
+    setTask(p.id, t.id, { status: 'PENDING', note: errors.join('; '), ...(formOnly ? { attempts: st.attempts - 1, formFails: (st.formFails ?? 0) + 1 } : {}) });
     return [];
   }
-  const result = { verdict: signal.verdict, summary: signal.summary, evidence: list(signal.evidence), questions: list(signal.questions), note: null };
+  const result = { verdict: signal.verdict, summary: signal.summary, evidence: list(signal.evidence), questions: list(signal.questions), note: null, formFails: 0 };
+  if (list(t.reviews).length && signal.verdict !== 'BLOCKED') rememberSeen(p, t);
   if (signal.verdict === 'BLOCKED') setTask(p.id, t.id, { ...result, status: 'BLOCKED' });
   else if (signal.verdict === 'REVISE') {
     setTask(p.id, t.id, { ...result, status: 'PENDING', attempts: 0 }); // the maker's attempts bound this loop
@@ -295,12 +361,12 @@ function complete(type, signal, lastChance = false) {
       if (!mine.some((f) => f.severity === 'MUST_FIX')) continue;
       const st = getTask(p.id, r);
       // A second reviewer of the same version adds to the findings of the first
-      reopen(p, r, { findings: [...(st.status === 'DONE' ? [] : list(st.findings)), ...mine] });
+      reopen(p, r, { findings: [...(st.status === 'DONE' ? [] : list(st.findings)), ...mine] }, true);
     }
   } else if (t.dependsOn.some((d) => !isDone(p.id, d))) {
     setTask(p.id, t.id, { ...result, status: 'PENDING', attempts: 0 }); // its input was sent back meanwhile
   } else {
-    setTask(p.id, t.id, { ...result, status: 'DONE', findings: list(signal.findings), version: getTask(p.id, t.id).version + 1 });
+    setTask(p.id, t.id, { ...result, status: 'DONE', sentBack: false, findings: list(signal.findings), version: getTask(p.id, t.id).version + 1 });
   }
   return [];
 }
@@ -336,7 +402,7 @@ function statusText(id) {
     if (t.stage !== stage) lines.push(`${(stage = t.stage)}`);
     const st = getTask(id, t.id);
     const why = blockers(p, t);
-    if (!why.length) ready.push(`  ${PREFIX}${t.agent}: "PROJECT: ${id} TASK: ${t.id}"`);
+    if (!why.length) ready.push(`  ${PREFIX}${t.agent}: "PROJECT: ${id} TASK: ${t.id}"${isPointFix(p, t) ? '  (point fix: model sonnet)' : ''}`);
     lines.push(`  ${t.id} ${st.status.padEnd(7)} ${t.agent}: ${t.title}${t.optional ? ' (only if the human wants to ship)' : ''}${st.attempts > 1 ? ` [attempt ${st.attempts}/${MAX_ATTEMPTS}]` : ''}${why.length && !['DONE', 'RUNNING'].includes(st.status) ? `, ${why.join('; ')}` : ''}`);
     if (st.status === 'BLOCKED') lines.push(...st.questions.map((q) => `       asks: ${q}`));
   }
