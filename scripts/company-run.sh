@@ -22,8 +22,9 @@ export CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0
 # no usable push address, and gh and npm get no login.
 export GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_{0,1,2}=url.blocked://unattended-run/.pushInsteadOf \
   GIT_CONFIG_VALUE_0=https:// GIT_CONFIG_VALUE_1=git@ GIT_CONFIG_VALUE_2=ssh:// \
-  GH_CONFIG_DIR=/var/empty NPM_CONFIG_USERCONFIG=/dev/null
-unset GH_TOKEN GITHUB_TOKEN NODE_AUTH_TOKEN NPM_TOKEN
+  GIT_SSH_COMMAND=/usr/bin/false GIT_TERMINAL_PROMPT=0 \
+  GH_CONFIG_DIR=/var/empty GH_TOKEN=none NPM_CONFIG_USERCONFIG=/dev/null
+unset GITHUB_TOKEN NODE_AUTH_TOKEN NPM_TOKEN
 
 prompt="Use the \`company\` skill to continue the open project \`$id\` from where it stands (step 2, run the flow).
 Nobody is at the keyboard. Go on until the human must answer, approve or release, or until something truly blocks, and then stop and report: status, what was finished, defaults you chose, open findings, and every place where the flow needed a retry.
