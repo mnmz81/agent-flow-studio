@@ -1,6 +1,8 @@
 #!/bin/bash
 # Run an open company project with nobody at the keyboard, until the human must answer or approve.
-# Usage: scripts/company-run.sh <project-id> [extra instructions]
+# Usage: scripts/company-run.sh <project-id> [extra instructions] [claude options...]
+#   Commands such as pytest need the human's yes, and nobody is there to give it. Once they agreed, pass them:
+#   company-run.sh my-app "" --allowedTools "Bash(pytest *)". The gate and the sandbox still apply.
 #   The log goes to workspace/<id>/runs/. Prints the final report, the cost and the calls that were refused.
 #   A Python product: if its folder has a .venv, python3 and pytest come from there.
 set -euo pipefail
@@ -21,7 +23,7 @@ Never type or simulate \`approve\` or \`go\`. Do not push, publish or deploy. Do
 ${2:-}"
 code=0
 # acceptEdits, not auto: auto mode interferes with the hook that records results
-printf '%s' "$prompt" | claude -p --permission-mode acceptEdits --add-dir "$app" --output-format stream-json --verbose > "$log" 2> "$log.err" || code=$?
+printf '%s' "$prompt" | claude -p --permission-mode acceptEdits --add-dir "$app" --output-format stream-json --verbose "${@:3}" > "$log" 2> "$log.err" || code=$?
 
 echo "log: $log (exit $code)"
 node -e '
