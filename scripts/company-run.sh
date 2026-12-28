@@ -18,15 +18,20 @@ log=workspace/$id/runs/$(date +%Y%m%d-%H%M%S).jsonl
 if [[ -d $app/.venv/bin ]]; then export VIRTUAL_ENV=$app/.venv PATH=$PWD/scripts/venv-bin:$PATH; fi
 # Without this, staff that work longer than 10 minutes are cut off in the middle
 export CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0
+# Nothing leaves this machine from an unattended run. Command patterns can be written around, so git itself also gets
+# no usable push address, and gh and npm get no login.
+export GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_{0,1,2}=url.blocked://unattended-run/.pushInsteadOf \
+  GIT_CONFIG_VALUE_0=https:// GIT_CONFIG_VALUE_1=git@ GIT_CONFIG_VALUE_2=ssh:// \
+  GH_CONFIG_DIR=/var/empty NPM_CONFIG_USERCONFIG=/dev/null
+unset GH_TOKEN GITHUB_TOKEN NODE_AUTH_TOKEN NPM_TOKEN
 
 prompt="Use the \`company\` skill to continue the open project \`$id\` from where it stands (step 2, run the flow).
 Nobody is at the keyboard. Go on until the human must answer, approve or release, or until something truly blocks, and then stop and report: status, what was finished, defaults you chose, open findings, and every place where the flow needed a retry.
 Never type or simulate \`approve\` or \`go\`. Do not push, publish or deploy. Do not read .env files. Do not change the company itself.
 ${2:-}"
 code=0
-# Nothing leaves this machine from an unattended run, so git push and gh are off for everyone in it.
 # auto, not acceptEdits: a run started from the desktop app is held to auto, and falls back to asking otherwise
-printf '%s' "$prompt" | claude -p --permission-mode auto --add-dir "$app" --disallowedTools "Bash(git push)" "Bash(git push *)" "Bash(gh *)" --output-format stream-json --verbose "${@:3}" > "$log" 2> "$log.err" || code=$?
+printf '%s' "$prompt" | claude -p --permission-mode auto --add-dir "$app" --disallowedTools "Bash(git push)" "Bash(git push *)" "Bash(git * push*)" "Bash(gh *)" "Bash(*npm publish*)" --output-format stream-json --verbose "${@:3}" > "$log" 2> "$log.err" || code=$?
 
 echo "log: $log (exit $code)"
 grep -m1 '"subtype":"init"' "$log" | grep -q '"permissionMode":"default"' && echo 'warning: the run was in default mode, so edits were refused' >&2
