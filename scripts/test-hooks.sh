@@ -382,6 +382,8 @@ check(sb.enabled === true && sb.allowUnsandboxedCommands === false && sb.failIfU
 const deny = sb.filesystem?.denyWrite ?? [];
 check(['.claude/agents', '.claude/hooks', '.claude/skills', '.claude/settings.json', '.claude/company.json', '.claude/projects', 'scripts', 'CLAUDE.md', '.githooks', '.git/hooks', '~/.claude']
   .every((p) => deny.includes(p)) && !deny.includes('.claude/memory'), 'sandbox denies harness writes, keeps .claude/memory writable');
+check(fs.readdirSync('scripts/venv-bin').sort().join() === 'pytest,python3' && !/PATH=[^\n]*\.venv\/bin/.test(fs.readFileSync('scripts/company-run.sh', 'utf8')),
+  'an unattended run takes only python3 and pytest from the product, so it cannot replace node or git');
 check((sb.excludedCommands ?? []).every((c) => /^git push( \*)?$/.test(c)), 'only git push runs outside the sandbox');
 process.exit(bad);
 EOF

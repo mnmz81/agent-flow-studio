@@ -13,7 +13,9 @@ id=${1:?usage: company-run.sh <project-id> [extra instructions]}
 app=$(node -p "path.resolve(JSON.parse(fs.readFileSync('.claude/projects/$id/project.json', 'utf8')).app)")
 mkdir -p "$app" "workspace/$id/runs"
 log=workspace/$id/runs/$(date +%Y%m%d-%H%M%S).jsonl
-if [[ -d $app/.venv/bin ]]; then export VIRTUAL_ENV=$app/.venv PATH=$app/.venv/bin:$PATH; fi
+# Staff can write to .venv, and the hooks run node and git outside the sandbox. So .venv/bin itself never goes on
+# the PATH: only the two wrappers in scripts/venv-bin, which staff cannot change.
+if [[ -d $app/.venv/bin ]]; then export VIRTUAL_ENV=$app/.venv PATH=$PWD/scripts/venv-bin:$PATH; fi
 # Without this, staff that work longer than 10 minutes are cut off in the middle
 export CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0
 
