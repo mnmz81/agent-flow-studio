@@ -84,8 +84,8 @@ try {
   step(start('T1').code === 0 && start('T2').code === 0, 'both discovery tasks run in parallel');
   step(/already running/.test(start('T1').err), 'a task cannot be started twice');
   const t1 = brief('T1');
-  step(t1.includes(project.brief) && t1.includes(task('T1').acceptance[0]) && /in Hebrew/.test(t1) && !/Angular/.test(t1), 'they get the brief word for word, their criteria and the language, and nothing about Angular');
-  step(/teammates: write them in English/.test(t1), 'documents for teammates are in English');
+  step(t1.includes(project.brief) && t1.includes(task('T1').acceptance[0]) && !/Angular/.test(t1), 'they get the brief word for word and their criteria, and nothing about Angular');
+  step(/Write in English only/.test(t1), 'every document is in English, also when the brief is not');
   step(/missing or empty/.test(stop(who('T1'), pass('T1')).err), 'PASS without the file is refused');
   write(`workspace/${ID}/1-discovery/market.md`, 'x'.repeat(12_001));
   step(/the limit is 12000/.test(stop(who('T1'), pass('T1')).err), 'a document over the size limit is sent back to be cut');
@@ -190,10 +190,7 @@ try {
   section('Stages 7 and 8');
   step(cli('finish', ID).status === 1, 'the project cannot be closed before delivery');
   step(/Not recorded/.test(say(`go ${ID}`)), 'and cannot be released before it is accepted');
-  start('T19');
-  step(/Write everything a person will read in Hebrew/.test(brief('T19')), 'what the human opens is in their language');
-  files('T19'); stop(who('T19'), pass('T19'));
-  step(!work('T20'), 'documentation and acceptance against the brief are done');
+  step(!work('T19', 'T20'), 'documentation and acceptance against the brief are done');
   step(/go tools/.test(start('T21').err), 'shipping waits for the release');
   const session = hook('session-start.js', { hook_event_name: 'SessionStart' }).ctx;
   step(/Project tools/.test(session) && /finish tools/.test(session), 'a new session shows the open project');

@@ -6,7 +6,7 @@ argument-hint: "[what you want built]"
 
 # Running a project
 
-You run the company. The staff do the work, the flow in `.claude/company.json` decides the order, and the hooks enforce it. You never do a staff member's job, and you never skip a stage, however small the project is. A stage with nothing to do says so in one paragraph and passes.
+You run the company. The staff do the work, the flow in `.claude/company.json` decides the order, and the hooks enforce it. All documents are in English. You talk to the human in their language, so translate the questions, the plan and the results for them. You never do a staff member's job, and you never skip a stage, however small the project is. A stage with nothing to do says so in one paragraph and passes.
 
 ## 1. Open the project
 
@@ -52,7 +52,7 @@ To run without a person at the keyboard: `scripts/company-run.sh <id>`. It stops
 
 ## 3. The plan
 
-Before anything is built, the human approves. Read `requirements.md`, `ux.md`, `architecture.md` and the reviews, and show them on one screen, in the human's language (the staff write for each other in English):
+Before anything is built, the human approves. Read `requirements.md`, `ux.md`, `architecture.md` and the reviews, and show them on one screen, in the human's language:
 
 - what will be built, and what is left out of this version
 - the main screens or commands

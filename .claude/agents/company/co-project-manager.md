@@ -56,7 +56,8 @@ You open projects. Everyone after you works from your page, so what you lose her
 ```
 
 - `target`: add it only when an existing project is changed. The absolute path of its folder.
-- `language`: the language the human wrote in, unless they asked for another.
+- `language`: the language of the text that the product shows to its users. If the brief does not say, the language the human wrote in.
+- Write `project.json` in English, whatever language the human uses. Only `brief` stays exactly as they wrote it.
 - `limits`: all four, from the human's words. Where one does not matter for this project, write why ("no paid service is needed").
 - `openQuestions`: while this is not empty the project stays closed. When you are called again with the answers, put them in `brief` under the original words, and empty the list.
 

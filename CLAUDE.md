@@ -40,7 +40,7 @@ Every project passes every stage, in this order. The flow is data (`.claude/comp
 - **Limits come first**: `project.json` has `limits` (providers, budget, downloads, privacy), and a project does not open without them.
 - **A second round is smaller than the first**: a reviewer gets the diff since their last round, a finding on a plan document reopens only that document and its reviews, and small findings go to the builders as a list.
 - **Opus plans and reviews, Sonnet develops**: the data, backend, frontend and devops staff run on Sonnet. The code reviewer, on Opus, reads everything they write, and while they work they may ask `advisor` (Opus, read-only, `.claude/agents/advisor.md`) up to three questions per task. It is the only agent staff can call.
-- **Staff write for each other in English**: only tasks marked `forHuman` in the flow, and questions, are in the human's language. A Hebrew letter costs about twice the tokens, and every later reader pays again.
+- **Every document is in English**, the ones for the human too. Only the brief stays word for word, and text the product shows to its users has the product's language. The Orchestrator translates for the human in the conversation.
 - **State is on disk**: a project survives a closed session and continues in the next one. An open project keeps the flow it started with.
 
 ## Memory Model
