@@ -45,10 +45,21 @@ if (tool === 'Bash' && isSubAgent && /\.claude\/memory|update-working-memory/.te
 if (['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(tool) && filePath && company.under(company.real('.claude/projects'), realResolve(filePath))) {
   block('.claude/projects holds locked projects and human approvals; only the hooks write it.');
 }
-if (tool === 'Bash' && isSubAgent && /company\.js|\.claude\/projects/.test(cmd)) block('only the Orchestrator runs scripts/company.js.');
+// Staff may look at the status, as a command of its own; everything else in company.js changes the flow
+const asksStatus = /^node scripts\/company\.js status [a-z0-9-]+$/.test(cmd.trim());
+if (tool === 'Bash' && isSubAgent && !asksStatus && /company\.js|\.claude\/projects/.test(cmd)) block('only the Orchestrator runs scripts/company.js. You may run just: node scripts/company.js status <id>');
 // Dispatch gate: staff start only on a task whose turn in the flow has come
 if (tool === 'Agent' || tool === 'Task') {
   const type = input.tool_input?.subagent_type ?? '';
+  // A developer may ask the advisor, and nobody else. The type list in an agent file does not limit this: it counts
+  // only for a main agent.
+  if (isSubAgent && String(input.agent_type).startsWith(company.PREFIX)) {
+    const why = type !== 'advisor' ? 'only the Orchestrator dispatches staff. You may call only the advisor'
+      : input.tool_input?.run_in_background ? 'call the advisor in the foreground, so that you get the answer'
+      : company.askAdvisor(input.agent_type);
+    if (why) block(why);
+    process.exit(0);
+  }
   if (type.startsWith(company.PREFIX)) {
     const why = isSubAgent ? 'only the Orchestrator dispatches staff' : company.dispatch(type, input.tool_input?.prompt);
     if (why) block(why);
@@ -157,18 +168,20 @@ if (isStaff && !work) block(`${agentType} has no running task.`);
 const projectDirs = work ? [`workspace/${work.p.id}`, work.p.app].map((d) => company.real(d)) : [];
 
 const allow = !isSubAgent || tool !== 'Bash' ? null
-  : work ? [...READ_ONLY, 'cd', ...(work.person.commands ?? [])]
+  : work ? [...READ_ONLY, 'cd', 'cut', 'echo', 'sed -n', ...(asksStatus ? ['node scripts/company.js status'] : []), ...(work.person.commands ?? [])]
   : BASH_ALLOW[agentType];
 if (allow) {
   const segs = parseCommand(cmd);
   if (!segs) {
-    block('use no $ expansion, backticks, globs (* ? [), brace lists or < > redirection; use single quotes for literal text and the Write tool for files.');
+    block('use no $ expansion, backticks, globs (* ? [), brace lists or < > redirection; put search text in single quotes, name files instead of globs, and use the Write tool for files.');
   }
   const starts = (seg, prefixes) => prefixes.some((p) => seg === p || seg.startsWith(p + ' '));
   for (const argv of segs) {
     const seg = argv.join(' ');
     if (argv.some((w) => /\.claude|claude\.md/i.test(w))) block('agents may not touch the harness (.claude/, CLAUDE.md) from Bash.');
     if (!starts(seg, allow)) block(`${agentType} may not run "${seg.slice(0, 60)}". Allowed: ${allow.join(', ')}`);
+    // sed can write files and run commands from its script (w, e), so only "print these lines" is allowed
+    if (argv[0] === 'sed' && !(/^\d+(?:,\d+)?p$/.test(argv[2] ?? '') && argv.slice(3).every((w) => !w.startsWith('-')))) block("sed only as: sed -n 'FROM,TOp' file");
     if (work && argv[0] === 'cd') {
       const to = argv.length === 2 ? realResolve(argv[1]) : null;
       if (!to || !(to === company.real('.') || projectDirs.some((d) => company.under(d, to)))) block('cd only into this project\'s folders or the repo root.');

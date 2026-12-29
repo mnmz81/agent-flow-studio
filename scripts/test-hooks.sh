@@ -363,7 +363,7 @@ for (const file of agentFiles) {
   check(/^maxTurns: \d+$/m.test(head), `agent ${d} caps its turns (maxTurns)`);
   const skillsBlock = (head.match(/^skills:\n((?:  - .*\n?)*)/m) || [, ''])[1];
   const skills = [...skillsBlock.matchAll(/^  - (\S+)$/gm)].map((m) => m[1]);
-  check((company || skills.length > 0) && skills.every((s) => fs.existsSync(`.claude/skills/${s}/SKILL.md`)), `agent ${d} skills exist (${skills.length})`);
+  check((company || d === 'advisor' || skills.length > 0) && skills.every((s) => fs.existsSync(`.claude/skills/${s}/SKILL.md`)), `agent ${d} skills exist (${skills.length})`);
   // MCP servers are third-party code: every npx package is pinned to an exact version, and its tools are allowed in tools:
   const mcp = (head.match(/^mcpServers:\n((?:  .*\n?)*)/m) || [, ''])[1];
   const pkgs = [...mcp.matchAll(/"(@?[\w./-]+@[^"]+)"/g)].map((m) => m[1]);
@@ -375,6 +375,12 @@ for (const file of agentFiles) {
   }
   check(!/run_code_unsafe|file_upload|browser_evaluate|ai_tutor|zoneless_migration/.test(toolsLine), `agent ${d} allows no code-running, file-reading or persona MCP tools`);
 }
+const modelOf = (f) => (fm(`.claude/agents/${f}.md`).match(/^model: claude-(\w+)/m) || [])[1];
+check(['data-engineer', 'backend-developer', 'frontend-developer', 'devops-engineer'].every((n) => modelOf(`company/co-${n}`) === 'sonnet' && /^tools: .*\bAgent\b/m.test(fm(`.claude/agents/company/co-${n}.md`))),
+  'developers run on Sonnet and can ask the advisor');
+check(['product-manager', 'ux-designer', 'software-architect', 'qa-lead', 'tech-lead', 'code-reviewer', 'security-engineer', 'qa-engineer'].every((n) => modelOf(`company/co-${n}`) === 'opus') && modelOf('advisor') === 'opus',
+  'planning, review and the advisor run on Opus');
+check(/^tools: Read, Grep, Glob$/m.test(fm('.claude/agents/advisor.md')), 'the advisor only reads');
 // Sandbox (issue #8): the OS-level boundary behind the gate
 const sb = JSON.parse(fs.readFileSync('.claude/settings.json', 'utf8')).sandbox ?? {};
 check(sb.enabled === true && sb.allowUnsandboxedCommands === false && sb.failIfUnavailable === true,
@@ -382,6 +388,8 @@ check(sb.enabled === true && sb.allowUnsandboxedCommands === false && sb.failIfU
 const deny = sb.filesystem?.denyWrite ?? [];
 check(['.claude/agents', '.claude/hooks', '.claude/skills', '.claude/settings.json', '.claude/company.json', '.claude/projects', 'scripts', 'CLAUDE.md', '.githooks', '.git/hooks', '~/.claude']
   .every((p) => deny.includes(p)) && !deny.includes('.claude/memory'), 'sandbox denies harness writes, keeps .claude/memory writable');
+check(fs.readdirSync('scripts/venv-bin').sort().join() === 'pytest,python3' && !/PATH=[^\n]*\.venv\/bin/.test(fs.readFileSync('scripts/company-run.sh', 'utf8')),
+  'an unattended run takes only python3 and pytest from the product, so it cannot replace node or git');
 check((sb.excludedCommands ?? []).every((c) => /^git push( \*)?$/.test(c)), 'only git push runs outside the sandbox');
 process.exit(bad);
 EOF

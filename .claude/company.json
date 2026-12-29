@@ -196,7 +196,7 @@
       "stage": "3 Design",
       "agent": "software-architect",
       "title": "Design the system",
-      "dependsOn": ["T4"],
+      "dependsOn": ["T4", "T5"],
       "outputs": [
         "{run}/3-design/architecture.md"
       ],

@@ -13,7 +13,12 @@ const { spawn } = require('child_process');
 
 const [cmd, portArg, folder, ...command] = process.argv.slice(2);
 const port = Number(portArg);
-const base = path.join(os.tmpdir(), `company-serve-${port}`);
+// The temp folder can be shared, so the files live in a folder that only this user can write
+const dir = path.join(os.tmpdir(), `company-serve-${os.userInfo().uid}`);
+fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+const own = fs.lstatSync(dir);
+if (!own.isDirectory() || (process.getuid && own.uid !== process.getuid()) || (process.getuid && own.mode & 0o022)) throw new Error(`${dir} is not a private folder of this user`);
+const base = path.join(dir, String(port));
 const HOUR = 3_600_000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const answers = () => new Promise((resolve) => {
@@ -23,10 +28,14 @@ const answers = () => new Promise((resolve) => {
 
 async function stop() {
   let pid = 0;
-  try { pid = Number(fs.readFileSync(`${base}.pid`, 'utf8')); } catch { return; }
+  let stopFile = '';
+  try { [pid, stopFile] = JSON.parse(fs.readFileSync(`${base}.pid`, 'utf8')); } catch { return; }
   fs.rmSync(`${base}.pid`, { force: true });
   if (pid > 1) try { process.kill(-pid, 'SIGTERM'); } catch {} // the whole group: npm start has children
-  for (let i = 0; i < 20 && await answers(); i++) await sleep(100);
+  // The sandbox may not let this command signal a server that an earlier command started. So ask its parent process,
+  // which ends the group from inside.
+  fs.writeFileSync(stopFile, '');
+  for (let i = 0; i < 30 && await answers(); i++) await sleep(100);
   if (pid > 1) try { process.kill(-pid, 'SIGKILL'); } catch {}
 }
 
@@ -35,17 +44,20 @@ async function main() {
     throw new Error('usage: serve.js start <port> <folder> <command...> | stop <port>');
   }
   await stop();
-  if (cmd === 'stop') return console.log(`Port ${port} is free of servers started here.`);
-  if (await answers()) throw new Error(`port ${port} is taken by a program this script did not start`);
+  if (await answers()) throw new Error(`port ${port} is still taken, by a server this script could not stop or did not start. Use another port and report it. Do not wait for it to end`);
+  if (cmd === 'stop') return console.log(`Port ${port} is free.`);
   const log = fs.openSync(`${base}.log`, 'w');
-  // A small parent process leads the group, passes the output on, and ends everything after an hour
+  // Every server has its own stop file: a new one never takes away the signal meant for the old one
+  const stopFile = `${base}.${Date.now()}.stop`;
+  // A small parent process leads the group, passes the output on, and ends everything after an hour or when asked
   const keeper = `const c=require('child_process').spawn(process.argv[1],process.argv.slice(2),{stdio:'inherit'});` +
     `c.on('error',(e)=>{console.error(e.message);process.exit(1)});c.on('exit',(x)=>process.exit(x??1));` +
-    `setTimeout(()=>process.kill(-process.pid,'SIGKILL'),${HOUR});`;
+    `const end=()=>process.kill(-process.pid,'SIGKILL');setTimeout(end,${HOUR});` +
+    `setInterval(()=>{if(require('fs').existsSync(${JSON.stringify(stopFile)})){require('fs').rmSync(${JSON.stringify(stopFile)});end()}},200);`;
   const child = spawn(process.execPath, ['-e', keeper, ...command], { cwd: path.resolve(folder), detached: true, stdio: ['ignore', log, log] });
   let ended = false;
   child.on('exit', () => { ended = true; });
-  fs.writeFileSync(`${base}.pid`, String(child.pid));
+  fs.writeFileSync(`${base}.pid`, JSON.stringify([child.pid, stopFile]));
   for (let i = 0; i < 300 && !ended; i++) {
     if (await answers()) {
       child.unref();

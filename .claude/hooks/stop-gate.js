@@ -3,6 +3,8 @@
 //   0. Company: a valid project.json from co-project-manager opens the project; the result of any other staff
 //      member is checked against their task and recorded. This runs outside the Bash sandbox, so it executes no
 //      command that an agent wrote.
+//      In auto mode staff end with the SubagentHandback tool, and by SubagentStop it is too late to refuse. So this
+//      also runs before that tool (PreToolUse), and records the result there.
 // For the 4 Angular pipeline agents:
 //   1. Validate the signal (scripts/validate-signal.js): format, required outputs, SRS Gate 0-1,
 //      AC → test traceability, coverage threshold.
@@ -39,13 +41,15 @@ function finalText() {
   } catch {}
   return last;
 }
-const text = finalText();
 const refuse = (errors) => {
   process.stderr.write(`[stop-gate] Not done yet. Fix these, then end again with a corrected signal:\n- ${errors.join('\n- ')}\n`);
   process.exit(2);
 };
 
-if (agent === company.MANAGER) {
+// Opened a moment ago, by this same hook before the hand-back
+const isOpen = (p) => { const locked = company.load(p.id); return Boolean(locked) && Object.keys(p).every((k) => JSON.stringify(p[k]) === JSON.stringify(locked[k])); };
+// The project manager's result: a valid project.json opens the project
+function openFrom(text) {
   const id = extractSignal(text)?.projectId;
   const errors = [];
   if (!/^[a-z0-9-]+$/.test(id ?? '')) errors.push('end with a ```json block: {"signal": "PROJECT_READY", "projectId": "<id>"}');
@@ -56,9 +60,27 @@ if (agent === company.MANAGER) {
       errors.push(...company.validateProject(p));
       if (p.id !== id) errors.push(`id "${p.id}" does not match the folder workspace/${id}/`);
       // With open questions the project stays closed until the human answers
-      if (!errors.length && !p.openQuestions.length) errors.push(...[company.openProject(p)].filter(Boolean));
+      if (!errors.length && !p.openQuestions.length) errors.push(...[isOpen(p) ? null : company.openProject(p)].filter(Boolean));
     }
   }
+  return errors;
+}
+
+if (input.hook_event_name === 'PreToolUse') {
+  const message = String(input.tool_input?.message ?? '');
+  if (agent === company.MANAGER) {
+    const errors = openFrom(message);
+    if (errors.length) refuse(errors); // no counter: the turn limit of the agent ends a loop
+  } else if (String(agent).startsWith(company.PREFIX)) {
+    const errors = company.handback(agent, extractSignal(message));
+    if (errors.length) refuse(errors);
+  }
+  process.exit(0);
+}
+
+const text = finalText();
+if (agent === company.MANAGER) {
+  const errors = openFrom(text);
   if (errors.length && !input.stop_hook_active) refuse(errors);
   process.exit(0);
 }
