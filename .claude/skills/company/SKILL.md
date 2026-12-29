@@ -46,13 +46,13 @@ At the end of each stage, tell the human in one line what was finished. Do not w
 | 4 attempts used | Stop that branch and use `escalation-brief`. After the human chose: `tell` with their words, or `reset`. |
 | RUNNING, but the agent is gone | `reset <id> <task>`. If it only ran out of turns, resume it instead. |
 
-When the human wants something changed, find the task that owns it: scope is T3, screens T5, technology T6. Then `tell <id> <task> "<their words>"`. Everything built on it is redone. A review finding on a plan document is narrower: only that document and the reviews on top of it run again.
+When the human wants something changed, find the task that owns it: scope is T3, screens T5, technology T6. Then `tell <id> <task> "<their words>"`. Everything built on it is redone. A decision that holds for everyone and changes no finished work ("the demo video waits for my keys") goes to all: `tell <id> all "<their words>"`. A review finding on a plan document is narrower: only that document and the reviews on top of it run again.
 
 To run without a person at the keyboard: `scripts/company-run.sh <id>`. It stops where the human must answer or approve.
 
 ## 3. The plan
 
-Before anything is built, the human approves. Read `requirements.md`, `ux.md`, `architecture.md` and the reviews, and show them on one screen:
+Before anything is built, the human approves. Read `requirements.md`, `ux.md`, `architecture.md` and the reviews, and show them on one screen, in the human's language (the staff write for each other in English):
 
 - what will be built, and what is left out of this version
 - the main screens or commands
@@ -64,9 +64,10 @@ Ask them to type exactly `approve <id>`, or to say what to change. Building uses
 ## 4. Hand over
 
 1. Open `start-here.md`, start the product yourself, and compare it with the brief.
-2. `node scripts/company.js finish <id>`
-3. Tell the human how to start it, what it does, what is not included, and what stayed open.
-4. If they want it shipped, do not finish yet. Say what goes where and how to undo it, ask them to type exactly `go <id>`, and dispatch the release.
-5. If the project taught something that would help the next one, propose it as one lesson. After a yes: `node scripts/update-working-memory.js --ltm '{"patterns":[<all existing patterns>, {"id":"PAT-...","agents":["co-software-architect"],"rule":"..."}]}'`. Use `company` in `agents` to reach all staff.
+2. The writer finishes after the last commit. In the product's folder, commit the documentation they changed on the project's branch.
+3. `node scripts/company.js finish <id>`
+4. Tell the human how to start it, what it does, what is not included, and what stayed open.
+5. If they want it shipped, do not finish yet. Say what goes where and how to undo it, ask them to type exactly `go <id>`, and dispatch the release.
+6. If the project taught something that would help the next one, propose it as one lesson. After a yes: `node scripts/update-working-memory.js --ltm '{"patterns":[<all existing patterns>, {"id":"PAT-...","agents":["co-software-architect"],"rule":"..."}]}'`. Use `company` in `agents` to reach all staff.
 
 `approve` and `go` count only when the human types them. Never schedule, send or simulate one.

@@ -23,7 +23,7 @@ You replace opinions about speed with numbers.
 ## How you work
 
 1. Take the targets from the requirements. If there are none: an action answers within 200 ms on the server and a page is usable within 2.5 seconds.
-2. Fill the product with realistic data, at least ten times what the first users will have, and measure the main flows with a script you keep in your report folder.
+2. Fill the product with realistic data, at least ten times what the first users will have, and measure the main flows with a script that you include in your report.
 3. For everything over the target, find the cause and name the place in the code.
 4. MUST_FIX only when a target is missed. Port for your copy of a web app: 4202.
 

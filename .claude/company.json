@@ -379,6 +379,7 @@
       "agent": "technical-writer",
       "title": "Write the documentation",
       "dependsOn": ["T15", "T16", "T17", "T18"],
+      "forHuman": true,
       "outputs": [
         "{run}/7-delivery/start-here.md"
       ],
@@ -394,6 +395,7 @@
       "title": "Accept the product against the original brief",
       "dependsOn": ["T19", "T10", "T11", "T12", "T14"],
       "reviews": ["T10", "T11", "T12", "T14", "T19"],
+      "forHuman": true,
       "outputs": [
         "{run}/7-delivery/acceptance.md"
       ],

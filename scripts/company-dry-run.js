@@ -5,7 +5,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawnSync } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 
 const REPO = path.join(__dirname, '..');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'company-dry-run-'));
@@ -85,6 +85,7 @@ try {
   step(/already running/.test(start('T1').err), 'a task cannot be started twice');
   const t1 = brief('T1');
   step(t1.includes(project.brief) && t1.includes(task('T1').acceptance[0]) && /in Hebrew/.test(t1) && !/Angular/.test(t1), 'they get the brief word for word, their criteria and the language, and nothing about Angular');
+  step(/teammates: write them in English/.test(t1), 'documents for teammates are in English');
   step(/missing or empty/.test(stop(who('T1'), pass('T1')).err), 'PASS without the file is refused');
   write(`workspace/${ID}/1-discovery/market.md`, 'x'.repeat(12_001));
   step(/the limit is 12000/.test(stop(who('T1'), pass('T1')).err), 'a document over the size limit is sent back to be cut');
@@ -111,7 +112,11 @@ try {
   start('T2');
   step(brief('T2').includes('Only lending'), 'the answer reaches the person who asked');
   stop(who('T2'), pass('T2'));
-  step(!work('T3', 'T4') && /waits for T5/.test(start('T6').err), 'the architect waits for the screens');
+  cli('tell', ID, 'all', 'The video waits for my keys');
+  step(state('T2').status === 'DONE' && start('T3').code === 0 && brief('T3').includes('The video waits for my keys'), 'a decision for everyone reaches the next person and reopens nothing');
+  step(brief('T3').includes('market.md` (1 characters)'), 'and they see how long each document is');
+  files('T3'); stop(who('T3'), pass('T3'));
+  step(!work('T4') && /waits for T5/.test(start('T6').err), 'the architect waits for the screens');
   step(!work('T5', 'T6', 'T7'), 'product and design are done');
   start('T8'); start('T9');
   step(!brief('T8').includes('You reviewed this before'), 'a first review reads everything');
@@ -183,7 +188,10 @@ try {
   section('Stages 7 and 8');
   step(cli('finish', ID).status === 1, 'the project cannot be closed before delivery');
   step(/Not recorded/.test(say(`go ${ID}`)), 'and cannot be released before it is accepted');
-  step(!work('T19', 'T20'), 'documentation and acceptance against the brief are done');
+  start('T19');
+  step(/Write everything a person will read in Hebrew/.test(brief('T19')), 'what the human opens is in their language');
+  files('T19'); stop(who('T19'), pass('T19'));
+  step(!work('T20'), 'documentation and acceptance against the brief are done');
   step(/go tools/.test(start('T21').err), 'shipping waits for the release');
   const session = hook('session-start.js', { hook_event_name: 'SessionStart' }).ctx;
   step(/Project tools/.test(session) && /finish tools/.test(session), 'a new session shows the open project');
@@ -213,11 +221,18 @@ try {
   serve('start', port, TMP, ...app('new'));
   step(get() === 'new', 'starting again replaces the old one');
   const pid = path.join(os.tmpdir(), `company-serve-${port}.pid`);
-  fs.renameSync(pid, `${pid}.x`);
-  step(/still taken/.test(serve('stop', port).stderr), 'a server it cannot stop is reported, not called stopped');
-  fs.renameSync(`${pid}.x`, pid);
+  const keeper = fs.readFileSync(pid, 'utf8');
+  fs.writeFileSync(pid, '0'); // no signal reaches it, as in the sandbox of a later command
   serve('stop', port);
-  step(get() === 'down', 'and it can be stopped');
+  step(get() === 'down', 'it can be stopped even when it cannot be signalled');
+  let left = true;
+  try { process.kill(-Number(keeper), 0); } catch { left = false; }
+  step(!left, 'and leaves no process behind');
+  const stranger = spawn(...((c) => [c[0], c.slice(1)])(app('other')), { stdio: 'ignore' });
+  for (let i = 0; i < 50 && get() !== 'other'; i++);
+  step(/still taken/.test(serve('stop', port).stderr), 'a server it did not start is reported, not called stopped');
+  stranger.kill('SIGKILL');
+  for (let i = 0; i < 50 && get() !== 'down'; i++);
   step(/boom/.test(serve('start', port, TMP, 'node', '-e', 'throw new Error("boom")').stderr), 'a server that crashes reports its log');
 } catch (e) {
   step(false, 'dry run crashed', e.stack);

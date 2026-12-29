@@ -39,12 +39,13 @@ Every project passes every stage, in this order. The flow is data (`.claude/comp
 - **To hire someone**: add the staff file, an entry under `staff`, and at least one task under `flow`. `scripts/test-hooks.sh` checks that the flow still holds together.
 - **Limits come first**: `project.json` has `limits` (providers, budget, downloads, privacy), and a project does not open without them.
 - **A second round is smaller than the first**: a reviewer gets the diff since their last round, a finding on a plan document reopens only that document and its reviews, a point fix (up to three MUST_FIX) is marked for a cheaper model, and small findings go to the builders as a list.
+- **Staff write for each other in English**: only tasks marked `forHuman` in the flow, and questions, are in the human's language. A Hebrew letter costs about twice the tokens, and every later reader pays again.
 - **State is on disk**: a project survives a closed session and continues in the next one. An open project keeps the flow it started with.
 
 ## Memory Model
 
 - **`.claude/projects/<id>/`**: locked project, flow and human approvals. Written by hooks only.
-- **`.claude/memory/projects/<id>/`**: task states. Written by hooks and `scripts/company.js`.
+- **`.claude/memory/projects/<id>/`**: task states. Written by hooks and `scripts/company.js`. `all.json` holds what the human said to everyone (`tell <id> all`).
 - **`.claude/memory/long-term-memory.json`**: lessons, ADRs, conventions. Write with `node scripts/update-working-memory.js --ltm '{...}'`. `agents: [...]` and `tags: [...]` scope who receives an item. Company staff get only items scoped to `company` or to their own name.
 - **`.claude/memory/working-memory.json`**: signals of the Angular line. You are its only writer: `node scripts/update-working-memory.js '{"key":"value"}'`
 

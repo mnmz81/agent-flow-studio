@@ -14,6 +14,7 @@ const { spawn } = require('child_process');
 const [cmd, portArg, folder, ...command] = process.argv.slice(2);
 const port = Number(portArg);
 const base = path.join(os.tmpdir(), `company-serve-${port}`);
+const stopFile = `${base}.stop`;
 const HOUR = 3_600_000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const answers = () => new Promise((resolve) => {
@@ -26,7 +27,10 @@ async function stop() {
   try { pid = Number(fs.readFileSync(`${base}.pid`, 'utf8')); } catch { return; }
   fs.rmSync(`${base}.pid`, { force: true });
   if (pid > 1) try { process.kill(-pid, 'SIGTERM'); } catch {} // the whole group: npm start has children
-  for (let i = 0; i < 20 && await answers(); i++) await sleep(100);
+  // The sandbox may not let this command signal a server that an earlier command started. So ask its parent process,
+  // which ends the group from inside.
+  fs.writeFileSync(stopFile, '');
+  for (let i = 0; i < 30 && await answers(); i++) await sleep(100);
   if (pid > 1) try { process.kill(-pid, 'SIGKILL'); } catch {}
 }
 
@@ -35,14 +39,15 @@ async function main() {
     throw new Error('usage: serve.js start <port> <folder> <command...> | stop <port>');
   }
   await stop();
-  // The sandbox of a later command may not be allowed to end a server that an earlier one started: say so
-  if (await answers()) throw new Error(`port ${port} is still taken, by a server this script could not stop or did not start. Use another port and report it`);
+  if (await answers()) throw new Error(`port ${port} is still taken, by a server this script could not stop or did not start. Use another port and report it. Do not wait for it to end`);
   if (cmd === 'stop') return console.log(`Port ${port} is free.`);
+  fs.rmSync(stopFile, { force: true });
   const log = fs.openSync(`${base}.log`, 'w');
-  // A small parent process leads the group, passes the output on, and ends everything after an hour
+  // A small parent process leads the group, passes the output on, and ends everything after an hour or when asked
   const keeper = `const c=require('child_process').spawn(process.argv[1],process.argv.slice(2),{stdio:'inherit'});` +
     `c.on('error',(e)=>{console.error(e.message);process.exit(1)});c.on('exit',(x)=>process.exit(x??1));` +
-    `setTimeout(()=>process.kill(-process.pid,'SIGKILL'),${HOUR});`;
+    `const end=()=>process.kill(-process.pid,'SIGKILL');setTimeout(end,${HOUR});` +
+    `setInterval(()=>{if(require('fs').existsSync(${JSON.stringify(stopFile)}))end()},200);`;
   const child = spawn(process.execPath, ['-e', keeper, ...command], { cwd: path.resolve(folder), detached: true, stdio: ['ignore', log, log] });
   let ended = false;
   child.on('exit', () => { ended = true; });
