@@ -20,8 +20,10 @@ if [[ -d $app/.venv/bin ]]; then export VIRTUAL_ENV=$app/.venv PATH=$PWD/scripts
 export CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0
 # Nothing leaves this machine from an unattended run. Command patterns can be written around, so git itself also gets
 # no usable push address, and gh and npm get no login.
-export GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_{0,1,2}=url.blocked://unattended-run/.pushInsteadOf \
-  GIT_CONFIG_VALUE_0=https:// GIT_CONFIG_VALUE_1=git@ GIT_CONFIG_VALUE_2=ssh:// \
+# A repo can name its own push address, which ignores that, so git gets no saved login either.
+export GIT_CONFIG_COUNT=5 GIT_CONFIG_KEY_{0,1,2,3}=url.blocked://unattended-run/.pushInsteadOf \
+  GIT_CONFIG_VALUE_0=https:// GIT_CONFIG_VALUE_1=git@ GIT_CONFIG_VALUE_2=ssh:// GIT_CONFIG_VALUE_3=http:// \
+  GIT_CONFIG_KEY_4=credential.helper GIT_CONFIG_VALUE_4= GIT_ASKPASS=/usr/bin/false \
   GIT_SSH_COMMAND=/usr/bin/false GIT_TERMINAL_PROMPT=0 \
   GH_CONFIG_DIR=/var/empty GH_TOKEN=none NPM_CONFIG_USERCONFIG=/dev/null
 unset GITHUB_TOKEN NODE_AUTH_TOKEN NPM_TOKEN

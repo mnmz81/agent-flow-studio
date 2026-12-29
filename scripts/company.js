@@ -167,7 +167,10 @@ function rememberSeen(p, t) {
 function changesSince(p, t) {
   const seen = reviewedFiles(p, t).filter((rel) => isFile(seenFile(p.id, t.id, rel)));
   if (!seen.length) return null;
-  const diff = seen.map((rel) => spawnSync('git', ['diff', '--no-index', '--no-color', seenFile(p.id, t.id, rel), path.resolve(ROOT, rel)], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).stdout || `unchanged: ${rel}\n`).join('\n');
+  const diff = seen.map((rel) => {
+    const r = spawnSync('git', ['diff', '--no-index', '--no-color', seenFile(p.id, t.id, rel), path.resolve(ROOT, rel)], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    return r.status === 0 ? `unchanged: ${rel}\n` : r.stdout || `could not be compared, read it in full: ${rel}\n`;
+  }).join('\n');
   const out = `workspace/${p.id}/changes/${t.id}.diff`;
   fs.mkdirSync(path.dirname(path.join(ROOT, out)), { recursive: true });
   fs.writeFileSync(path.join(ROOT, out), diff);
@@ -186,6 +189,13 @@ function currentWork(type) {
   return null;
 }
 
+// Unfinished work this task stands on: what it waits for directly, or else anything further back. A finding on a plan
+// document leaves the documents in between DONE, so the direct ones alone do not tell.
+function unfinished(p, t) {
+  const direct = t.dependsOn.filter((d) => !isDone(p.id, d));
+  return direct.length ? direct : [...ancestors(p.flow, t.id)].filter((d) => !isDone(p.id, d));
+}
+
 // Why a task cannot be dispatched right now; empty when it can
 function blockers(p, t) {
   const st = getTask(p.id, t.id);
@@ -193,7 +203,7 @@ function blockers(p, t) {
   if (st.status === 'DONE') return ['already done'];
   if (st.status === 'RUNNING') return [`already running (if its agent died: node scripts/company.js reset ${p.id} ${t.id})`];
   if (st.status === 'BLOCKED') return [`waits for the human's answer (then: node scripts/company.js tell ${p.id} ${t.id} "<answer>")`];
-  const waiting = t.dependsOn.filter((d) => !isDone(p.id, d));
+  const waiting = unfinished(p, t);
   if (waiting.length) return [`waits for ${waiting.join(', ')}`];
   const out = [];
   if (st.attempts >= MAX_ATTEMPTS) out.push(`${MAX_ATTEMPTS} attempts used, escalate to the human`);
@@ -381,7 +391,7 @@ function complete(type, signal, lastChance = false) {
       // A second reviewer of the same version adds to the findings of the first
       reopen(p, r, { findings: [...(st.status === 'DONE' ? [] : list(st.findings)), ...mine] }, true);
     }
-  } else if (t.dependsOn.some((d) => !isDone(p.id, d))) {
+  } else if (unfinished(p, t).length) {
     setTask(p.id, t.id, { ...result, status: 'PENDING', attempts: 0 }); // its input was sent back meanwhile
   } else {
     setTask(p.id, t.id, { ...result, status: 'DONE', findings: list(signal.findings), version: getTask(p.id, t.id).version + 1 });
@@ -451,6 +461,7 @@ if (require.main === module) {
   const text = rest.join(' ').trim();
   if (cmd === 'status') console.log((id ? [id] : openProjects()).map(statusText).join('\n\n') || 'No open projects.');
   else if (cmd === 'tell' && p && taskId === 'all' && text) {
+    if (isFinished(id)) die(`${id} is finished; open a new project`);
     writeJson(path.join(STATE, id, 'all.json'), { human: [...toldAll(id), text] });
     console.log('Everyone who starts from now on gets this. Nothing is reopened.');
   } else if (cmd === 'tell' && t && text) {

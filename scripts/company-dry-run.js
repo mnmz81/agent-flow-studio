@@ -143,6 +143,7 @@ try {
   step(state('T8').attempts === 2, 'but the third time in a row it does');
   stop(who('T8'), pass('T8', { verdict: 'REVISE', findings: [must('T5', 'No empty state')] }));
   step(state('T5').status === 'PENDING' && state('T6').status === 'DONE' && state('T7').status === 'DONE', 'a finding on the screens does not redo the architecture');
+  step(/waits for T5/.test(start('T9').err), 'but nobody reviews on top of screens that are being fixed');
   step(!work('T5'), 'the screens are fixed');
   start('T8');
   stop(who('T8'), pass('T8', { findings: [{ task: 'T6', severity: 'SHOULD_FIX', where: 'line 2', message: 'Name the index' }] }));
@@ -201,6 +202,7 @@ try {
   const done = cli('finish', ID);
   step(done.status === 0, 'the project closes; shipping is optional', done.stderr);
   step(start('T21').code === 2 && !/Project tools/.test(hook('session-start.js', { hook_event_name: 'SessionStart' }).ctx), 'and nothing more can run in it');
+  step(cli('tell', ID, 'all', 'x').status === 1, 'or be told to it');
 
   section('An existing project');
   const target = fs.mkdtempSync(path.join(os.tmpdir(), 'company-target-'));
@@ -226,13 +228,13 @@ try {
   step(first.status === 0 && get() === 'old', 'a server starts in the background', first.stderr);
   serve('start', port, TMP, ...app('new'));
   step(get() === 'new', 'starting again replaces the old one');
-  const pid = path.join(os.tmpdir(), `company-serve-${port}.pid`);
-  const keeper = fs.readFileSync(pid, 'utf8');
-  fs.writeFileSync(pid, '0'); // no signal reaches it, as in the sandbox of a later command
+  const pid = path.join(os.tmpdir(), `company-serve-${os.userInfo().uid}`, `${port}.pid`);
+  const [keeper, stopFile] = JSON.parse(fs.readFileSync(pid, 'utf8'));
+  fs.writeFileSync(pid, JSON.stringify([0, stopFile])); // no signal reaches it, as in the sandbox of a later command
   serve('stop', port);
   step(get() === 'down', 'it can be stopped even when it cannot be signalled');
   let left = true;
-  try { process.kill(-Number(keeper), 0); } catch { left = false; }
+  try { process.kill(-keeper, 0); } catch { left = false; }
   step(!left, 'and leaves no process behind');
   const stranger = spawn(...((c) => [c[0], c.slice(1)])(app('other')), { stdio: 'ignore' });
   for (let i = 0; i < 50 && get() !== 'other'; i++);
