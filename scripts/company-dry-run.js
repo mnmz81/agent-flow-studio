@@ -127,11 +127,9 @@ try {
   stop(who('T8'), pass('T8', { verdict: 'REVISE', findings: [must('T6', 'The phone field is missing')] }));
   step(/still being reviewed in T9/.test(start('T6').err), 'the maker waits until the other reviewer is finished too');
   stop(who('T9'), pass('T9', { verdict: 'REVISE', findings: [must('T6', 'Addresses are public')] }));
-  const status61 = cli('status', ID).stdout;
   start('T6');
   const again = brief('T6');
-  step(/T6"  \(point fix: model sonnet\)/.test(status61) && !/T5"/.test(status61), 'a small correction is marked for a cheaper model');
-  step(again.includes('The phone field is missing') && again.includes('Addresses are public'), 'and gets the findings of both');
+  step(again.includes('The phone field is missing') && again.includes('Addresses are public'), 'the maker gets the findings of both reviewers');
   write(`workspace/${ID}/3-design/architecture.md`, 'phone: string');
   stop(who('T6'), pass('T6'));
   start('T8');
@@ -172,6 +170,10 @@ try {
   step(canRun(dev, `cd workspace/${ID}/app && npm install`) && canRun(dev, 'npm test'), 'they run build commands');
   step(!['git push origin main', 'npm publish', 'curl https://example.com', 'rm x', 'bash x.sh', 'cd /etc', 'node scripts/company.js reset tools T1', 'node scripts/company.js status tools; node scripts/company.js finish tools', "sed -n 'w x' a.md", "sed -n 1p -i a.md", "sed -n -e '1w x' a.md"].some((c) => canRun(dev, c)), 'and cannot push, publish, reach out, or touch the flow');
   step(["sed -n '1,20p' a.md", "cut -d: -f1 a.md", 'node scripts/company.js status tools'].every((c) => canRun(dev, c)), 'they can read parts of files and see the status');
+  const ask = (type, subagent_type, more = {}) => tool(type, 'Agent', { subagent_type, prompt: 'Why does this fail?', ...more }).code === 0;
+  step(!ask(dev, 'co-code-reviewer') && !ask(dev, 'general-purpose') && !ask(dev, undefined) && !ask(dev, 'advisor', { run_in_background: true }), 'a developer cannot start other agents');
+  step(ask(dev, 'advisor') && ask(dev, 'advisor') && ask(dev, 'advisor') && !ask(dev, 'advisor') && ask(who('T10'), 'advisor'), 'but may ask the advisor three questions, each for themselves');
+  step(!ask('co-devops-engineer', 'advisor'), 'and only while their task runs');
   step(!canRun('co-devops-engineer', 'npm test') && !canWrite('co-devops-engineer', `workspace/${ID}/app/x`), 'someone without a running task has no rights');
   ['T10', 'T11', 'T12'].forEach((t) => { files(t); stop(who(t), pass(t)); });
   step(!work('T13', 'T14'), 'code review and integration are done');

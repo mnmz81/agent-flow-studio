@@ -32,7 +32,7 @@ Repeat until every mandatory stage is done:
    PROJECT: tool-share TASK: T5
    ```
 
-   When a line ends with `(point fix: model sonnet)`, dispatch it with `model: "sonnet"`. It is a small correction to finished work. Every other line runs on the person's own model.
+   Do not pass `model`: planning, review and testing run on Opus, development on Sonnet, and each staff file says which. Developers ask the `advisor` (Opus) themselves when they need it.
 
    The hook gives each person the brief, the files so far, their criteria and the findings they must fix.
 2. When **all** of them are back, run `status` again. Results are already recorded, and work that a reviewer sent back is in the queue again.

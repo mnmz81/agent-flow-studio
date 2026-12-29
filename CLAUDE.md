@@ -38,7 +38,8 @@ Every project passes every stage, in this order. The flow is data (`.claude/comp
 - **Staff**: `.claude/agents/company/co-<name>.md` holds what each person knows and how they work. `.claude/company.json` holds their area, write scope and commands.
 - **To hire someone**: add the staff file, an entry under `staff`, and at least one task under `flow`. `scripts/test-hooks.sh` checks that the flow still holds together.
 - **Limits come first**: `project.json` has `limits` (providers, budget, downloads, privacy), and a project does not open without them.
-- **A second round is smaller than the first**: a reviewer gets the diff since their last round, a finding on a plan document reopens only that document and its reviews, a point fix (up to three MUST_FIX) is marked for a cheaper model, and small findings go to the builders as a list.
+- **A second round is smaller than the first**: a reviewer gets the diff since their last round, a finding on a plan document reopens only that document and its reviews, and small findings go to the builders as a list.
+- **Opus plans and reviews, Sonnet develops**: the data, backend, frontend and devops staff run on Sonnet. The code reviewer, on Opus, reads everything they write, and while they work they may ask `advisor` (Opus, read-only, `.claude/agents/advisor.md`) up to three questions per task. It is the only agent staff can call.
 - **Staff write for each other in English**: only tasks marked `forHuman` in the flow, and questions, are in the human's language. A Hebrew letter costs about twice the tokens, and every later reader pays again.
 - **State is on disk**: a project survives a closed session and continues in the next one. An open project keeps the flow it started with.
 
@@ -90,7 +91,7 @@ Five hook events registered in `.claude/settings.json` (test all with `scripts/t
 
 ```
 .claude/company.json — The company: staff (area, limits) and the flow every project goes through
-.claude/agents/     — company/: the 20 staff members; beside it the 4 Angular agents
+.claude/agents/     — company/: the 20 staff members; beside it their advisor and the 4 Angular agents
 .claude/skills/     — <name>/SKILL.md: agent skills (preloaded via agent frontmatter) + Orchestrator skills (company, angular-pipeline, gate-evaluation, signal-commit, escalation-brief, ltm-slice-retrieval)
 .claude/hooks/      — Hook implementations (JS)
 .claude/memory/     — Control-plane + persistent memory (JSON, git-versioned)

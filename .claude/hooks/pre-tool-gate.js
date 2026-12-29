@@ -51,6 +51,15 @@ if (tool === 'Bash' && isSubAgent && !asksStatus && /company\.js|\.claude\/proje
 // Dispatch gate: staff start only on a task whose turn in the flow has come
 if (tool === 'Agent' || tool === 'Task') {
   const type = input.tool_input?.subagent_type ?? '';
+  // A developer may ask the advisor, and nobody else. The type list in an agent file does not limit this: it counts
+  // only for a main agent.
+  if (isSubAgent && String(input.agent_type).startsWith(company.PREFIX)) {
+    const why = type !== 'advisor' ? 'only the Orchestrator dispatches staff. You may call only the advisor'
+      : input.tool_input?.run_in_background ? 'call the advisor in the foreground, so that you get the answer'
+      : company.askAdvisor(input.agent_type);
+    if (why) block(why);
+    process.exit(0);
+  }
   if (type.startsWith(company.PREFIX)) {
     const why = isSubAgent ? 'only the Orchestrator dispatches staff' : company.dispatch(type, input.tool_input?.prompt);
     if (why) block(why);

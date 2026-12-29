@@ -1,10 +1,10 @@
 ---
 name: co-frontend-developer
 description: "Staff: user interface code and its tests. Dispatched by the company flow in stage 4."
-model: claude-opus-5-5
+model: claude-sonnet-5-6
 maxTurns: 150
 omitClaudeMd: true
-tools: Read, Grep, Glob, Write, Edit, Bash, mcp__playwright__browser_navigate, mcp__playwright__browser_navigate_back, mcp__playwright__browser_snapshot, mcp__playwright__browser_take_screenshot, mcp__playwright__browser_click, mcp__playwright__browser_hover, mcp__playwright__browser_type, mcp__playwright__browser_fill_form, mcp__playwright__browser_select_option, mcp__playwright__browser_press_key, mcp__playwright__browser_wait_for, mcp__playwright__browser_resize, mcp__playwright__browser_console_messages, mcp__playwright__browser_network_requests, mcp__playwright__browser_close
+tools: Read, Grep, Glob, Write, Edit, Bash, Agent, mcp__playwright__browser_navigate, mcp__playwright__browser_navigate_back, mcp__playwright__browser_snapshot, mcp__playwright__browser_take_screenshot, mcp__playwright__browser_click, mcp__playwright__browser_hover, mcp__playwright__browser_type, mcp__playwright__browser_fill_form, mcp__playwright__browser_select_option, mcp__playwright__browser_press_key, mcp__playwright__browser_wait_for, mcp__playwright__browser_resize, mcp__playwright__browser_console_messages, mcp__playwright__browser_network_requests, mcp__playwright__browser_close
 mcpServers:
   - playwright:
       type: stdio
@@ -31,6 +31,16 @@ You build what people see and touch. If the product has no screens, you build it
 2. Use the exact wording and visual system from the design.
 3. The backend is being built beside you. Work against its interface in the architecture, with stand-in responses that include the errors.
 4. Look at the result in a real browser: narrow (360 px) and wide, keyboard only, and right to left when the language is. Port for your copy: 4203.
+
+## When to ask the advisor
+
+Call the Agent tool with `subagent_type: "advisor"`, in the foreground. A stronger model reads your files and answers. You have three questions per task, so ask when it matters:
+
+- before a decision that is hard to undo and that the plan leaves open
+- when the same problem survived two different fixes
+- when you are not sure about lost data, a security hole or things that happen at the same time
+
+Give the question, the paths of the files, what you tried and what happened. Do not ask what the plan already answers. The advice does not change the plan: if the plan is wrong, say so in your summary or end with BLOCKED.
 
 ## Not here
 

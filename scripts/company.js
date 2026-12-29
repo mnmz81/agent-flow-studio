@@ -26,6 +26,7 @@ const MANAGER = `${PREFIX}project-manager`;
 const MAX_ATTEMPTS = 4;
 const FORM_RETRIES = 2; // results refused only for their form that do not use up an attempt
 const HANDBACK_TRIES = 3;
+const MAX_ADVICE = 3; // questions to the advisor per dispatch
 const DOC_LIMIT = { small: 12_000, standard: 40_000 }; // characters per document
 // Decided before the project opens: each of these, found out late, sends the whole plan back
 const LIMITS = ['providers', 'budget', 'downloads', 'privacy'];
@@ -137,12 +138,6 @@ function openProject(p) {
 // ---- Task state
 const getTask = (id, t) => readJson(path.join(STATE, id, `${t}.json`), { status: 'PENDING', attempts: 0, version: 0 });
 const setTask = (id, t, patch) => writeJson(path.join(STATE, id, `${t}.json`), { ...getTask(id, t), ...patch });
-// A few review findings on finished work: a point fix, not a new design
-const isPointFix = (p, t) => {
-  const st = getTask(p.id, t.id);
-  const must = list(st.findings).filter((f) => f.severity === 'MUST_FIX').length;
-  return Boolean(st.sentBack) && p.staff[t.agent].kind === 'make' && must > 0 && must <= 3;
-};
 const isDone = (id, t) => getTask(id, t).status === 'DONE';
 
 // What an approval was given for: the version of everything the task stands on. When any of it is redone, the
@@ -221,7 +216,17 @@ function dispatch(type, prompt) {
   if (PREFIX + t.agent !== type) return `${taskId} belongs to ${PREFIX}${t.agent}`;
   const why = blockers(p, t);
   if (why.length) return `${taskId} cannot start: ${why.join('; ')}`;
-  setTask(id, taskId, { status: 'RUNNING', attempts: getTask(id, taskId).attempts + 1, handbacks: 0 });
+  setTask(id, taskId, { status: 'RUNNING', attempts: getTask(id, taskId).attempts + 1, handbacks: 0, advice: 0 });
+  return null;
+}
+
+// PreToolUse on Agent, for a developer who asks the advisor: returns an error text, or null after counting the question
+function askAdvisor(type) {
+  const work = currentWork(type);
+  if (!work) return `${type} has no running task.`;
+  const asked = getTask(work.p.id, work.task.id).advice ?? 0;
+  if (asked >= MAX_ADVICE) return `${MAX_ADVICE} questions used. Go on with what you know, and name what is uncertain in your summary`;
+  setTask(work.p.id, work.task.id, { advice: asked + 1 });
   return null;
 }
 
@@ -353,7 +358,7 @@ function validateResult(p, t, s, lastChance) {
 // documents stay: the reviewer compares them again and sends back the ones that no longer fit. A change by the
 // human, and every fix to the product, redoes everything after it.
 function reopen(p, id, patch, byReview = false) {
-  setTask(p.id, id, { status: 'PENDING', sentBack: byReview, ...patch });
+  setTask(p.id, id, { status: 'PENDING', ...patch });
   const narrow = byReview && planScope(p).has(id);
   for (const t of p.flow) if (!(narrow && planScope(p).has(t.id) && !list(t.reviews).length) && ancestors(p.flow, t.id).has(id) && isDone(p.id, t.id)) setTask(p.id, t.id, { status: 'PENDING', attempts: 0, findings: [] });
 }
@@ -387,7 +392,7 @@ function complete(type, signal, lastChance = false) {
   } else if (t.dependsOn.some((d) => !isDone(p.id, d))) {
     setTask(p.id, t.id, { ...result, status: 'PENDING', attempts: 0 }); // its input was sent back meanwhile
   } else {
-    setTask(p.id, t.id, { ...result, status: 'DONE', sentBack: false, findings: list(signal.findings), version: getTask(p.id, t.id).version + 1 });
+    setTask(p.id, t.id, { ...result, status: 'DONE', findings: list(signal.findings), version: getTask(p.id, t.id).version + 1 });
   }
   return [];
 }
@@ -434,7 +439,7 @@ function statusText(id) {
     if (t.stage !== stage) lines.push(`${(stage = t.stage)}`);
     const st = getTask(id, t.id);
     const why = blockers(p, t);
-    if (!why.length) ready.push(`  ${PREFIX}${t.agent}: "PROJECT: ${id} TASK: ${t.id}"${isPointFix(p, t) ? '  (point fix: model sonnet)' : ''}`);
+    if (!why.length) ready.push(`  ${PREFIX}${t.agent}: "PROJECT: ${id} TASK: ${t.id}"`);
     lines.push(`  ${t.id} ${st.status.padEnd(7)} ${t.agent}: ${t.title}${t.optional ? ' (only if the human wants to ship)' : ''}${st.attempts > 1 ? ` [attempt ${st.attempts}/${MAX_ATTEMPTS}]` : ''}${why.length && !['DONE', 'RUNNING'].includes(st.status) ? `, ${why.join('; ')}` : ''}`);
     if (st.status === 'BLOCKED') lines.push(...st.questions.map((q) => `       asks: ${q}`));
   }
@@ -444,7 +449,7 @@ function statusText(id) {
 }
 
 module.exports = { ROOT, PREFIX, MANAGER, COMPANY, real, under, isHarness, validateCompany, validateProject, openProject, openProjects, currentWork,
-  dispatch, taskContext, complete, handback, humanSays, statusText, getTask, load };
+  dispatch, askAdvisor, taskContext, complete, handback, humanSays, statusText, getTask, load };
 
 if (require.main === module) {
   const [cmd, id, taskId, ...rest] = process.argv.slice(2);
