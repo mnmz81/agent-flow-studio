@@ -134,8 +134,8 @@ try {
   stop(who('T6'), pass('T6'));
   start('T8');
   const second = brief('T8');
-  const diff = fs.readFileSync(path.join(TMP, `workspace/${ID}/changes/T8.diff`), 'utf8');
-  step(second.includes(`workspace/${ID}/changes/T8.diff`) && diff.includes('+phone: string') && /unchanged: .*ux\.md/.test(diff), 'a second review gets what changed since the first');
+  const diff = fs.readFileSync(path.join(TMP, `.claude/projects/${ID}/changes/T8.diff`), 'utf8');
+  step(second.includes(`.claude/projects/${ID}/changes/T8.diff`) && diff.includes('+phone: string') && /unchanged: .*ux\.md/.test(diff), 'a second review gets what changed since the first');
   for (let i = 0; i < 2; i++) { stop(who('T8'), pass('T8', { evidence: [] }), { stop_hook_active: true }); start('T8'); }
   step(state('T8').attempts === 1, 'a result refused only for its form does not use up an attempt');
   stop(who('T8'), pass('T8', { evidence: [] }), { stop_hook_active: true });
@@ -148,6 +148,23 @@ try {
   start('T8');
   stop(who('T8'), pass('T8', { findings: [{ task: 'T6', severity: 'SHOULD_FIX', where: 'line 2', message: 'Name the index' }] }));
   step(state('T8').status === 'DONE' && !work('T9'), 'and the reviews pass');
+
+  // Hooks run outside the sandbox: a link left by an agent must not make them read or write somewhere else
+  const arch = path.join(TMP, `workspace/${ID}/3-design/architecture.md`);
+  const kept = fs.readFileSync(arch);
+  write('secret.txt', 'top secret');
+  fs.rmSync(arch); fs.symlinkSync(path.join(TMP, 'secret.txt'), arch);
+  cli('tell', ID, 'T8', 'Look again');
+  start('T8');
+  const linked = brief('T8') + fs.readFileSync(path.join(TMP, `.claude/projects/${ID}/changes/T8.diff`), 'utf8');
+  step(!linked.includes('top secret') && /not a plain file: .*architecture\.md/.test(linked), 'a document that is a link is never read for an agent');
+  fs.rmSync(arch); fs.writeFileSync(arch, kept);
+  stop(who('T8'), pass('T8', { findings: [{ task: 'T6', severity: 'SHOULD_FIX', where: 'line 2', message: 'Name the index' }] }));
+  const states = path.join(TMP, '.claude/memory/projects', ID);
+  fs.renameSync(states, `${states}.x`); fs.mkdirSync(path.join(TMP, 'elsewhere')); fs.symlinkSync(path.join(TMP, 'elsewhere'), states);
+  cli('tell', ID, 'all', 'x');
+  step(!fs.readdirSync(path.join(TMP, 'elsewhere')).length, 'and state is never written through a linked folder');
+  fs.unlinkSync(states); fs.renameSync(`${states}.x`, states);
 
   section('The human approves the plan');
   step(/approve tools/.test(start('T10').err), 'building waits for the approval');

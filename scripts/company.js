@@ -15,6 +15,7 @@
 //   .claude/memory/projects/<id>/ one JSON per task (one file each, so parallel agents never race)
 const fs = require('fs');
 const path = require('path');
+const { randomUUID } = require('crypto');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(process.env.COMPANY_ROOT ?? path.join(__dirname, '..'));
@@ -37,9 +38,13 @@ const SIZES = {
 
 const readJson = (p, fallback = null) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return fallback; } };
 const writeJson = (p, v) => {
-  fs.mkdirSync(path.dirname(p), { recursive: true });
-  fs.writeFileSync(`${p}.${process.pid}`, JSON.stringify(v, null, 2) + '\n');
-  fs.renameSync(`${p}.${process.pid}`, p); // atomic: a parallel reader never sees half a file
+  const dir = path.dirname(p);
+  // Staff can write to the state folder, and the hooks run outside the sandbox: never write through a linked folder
+  if (real(dir) !== path.join(real('.'), path.relative(ROOT, dir).toLowerCase())) throw new Error(`${dir} is a link`);
+  fs.mkdirSync(dir, { recursive: true });
+  const tmp = `${p}.${randomUUID()}`;
+  fs.writeFileSync(tmp, JSON.stringify(v, null, 2) + '\n', { flag: 'wx' });
+  fs.renameSync(tmp, p); // atomic: a parallel reader never sees half a file
 };
 const list = (v) => (Array.isArray(v) ? v : []);
 const isText = (v) => typeof v === 'string' && v.trim() !== '';
@@ -149,29 +154,46 @@ const approvals = (id) => readJson(path.join(LOCKED, id, 'approvals.json'), {});
 const planApproved = (p) => approvals(p.id).plan === stamp(p, planScope(p));
 const released = (p, agent) => approvals(p.id)[agent] === stamp(p, releaseScope(p, agent));
 
+// The text of a document that staff wrote, or null. The hooks run outside the sandbox, so a link that points out of the
+// project would show an agent a file that the sandbox hides from it.
+function readDoc(p, rel) {
+  const abs = path.resolve(ROOT, rel);
+  let fd;
+  try {
+    if (!under(real(`workspace/${p.id}`), real(abs))) return null;
+    fd = fs.openSync(abs, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0) | (fs.constants.O_NONBLOCK ?? 0));
+    return fs.fstatSync(fd).isFile() ? fs.readFileSync(fd, 'utf8') : null;
+  } catch { return null; } finally { if (fd !== undefined) fs.closeSync(fd); }
+}
+
 // What a reviewer saw last time, so that the next round reads the changes and not everything again.
 // Documents only: a reviewer of code finds the changed files in the maker's notes.
-const seenFile = (id, reviewer, rel) => path.join(STATE, id, 'seen', reviewer, rel.replace(/[\\/]/g, '_'));
+// Kept in the locked folder: staff cannot put a link there for the hooks to write through.
+const seenFile = (id, reviewer, rel) => path.join(LOCKED, id, 'seen', reviewer, rel.replace(/[\\/]/g, '_'));
 const reviewedFiles = (p, t) => list(t.reviews).flatMap((r) => p.flow.find((x) => x.id === r).outputs);
-const isFile = (f) => { try { return fs.statSync(f).isFile(); } catch { return false; } };
 function rememberSeen(p, t) {
   for (const rel of reviewedFiles(p, t)) {
-    const from = path.resolve(ROOT, rel);
+    const text = readDoc(p, rel);
+    if (text === null) continue;
     const to = seenFile(p.id, t.id, rel);
-    if (!isFile(from)) continue;
     fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.copyFileSync(from, to);
+    fs.writeFileSync(to, text);
   }
 }
-// Writes workspace/<id>/changes/<task>.diff and returns its path, or null when this is the first round
+// Writes the changes since the last round next to the project and returns the path, or null when this is the first round
 function changesSince(p, t) {
-  const seen = reviewedFiles(p, t).filter((rel) => isFile(seenFile(p.id, t.id, rel)));
+  const seen = reviewedFiles(p, t).filter((rel) => fs.existsSync(seenFile(p.id, t.id, rel)));
   if (!seen.length) return null;
   const diff = seen.map((rel) => {
-    const r = spawnSync('git', ['diff', '--no-index', '--no-color', seenFile(p.id, t.id, rel), path.resolve(ROOT, rel)], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const text = readDoc(p, rel);
+    if (text === null) return `could not be compared, it is missing or not a plain file: ${rel}\n`;
+    const old = seenFile(p.id, t.id, rel);
+    fs.writeFileSync(`${old}.now`, text);
+    // Both files and the working folder are ones staff cannot write, and git starts no helper program
+    const r = spawnSync('git', ['diff', '--no-index', '--no-color', '--no-ext-diff', '--no-textconv', old, `${old}.now`], { cwd: path.dirname(old), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     return r.status === 0 ? `unchanged: ${rel}\n` : r.stdout || `could not be compared, read it in full: ${rel}\n`;
   }).join('\n');
-  const out = `workspace/${p.id}/changes/${t.id}.diff`;
+  const out = `.claude/projects/${p.id}/changes/${t.id}.diff`;
   fs.mkdirSync(path.dirname(path.join(ROOT, out)), { recursive: true });
   fs.writeFileSync(path.join(ROOT, out), diff);
   return out;
@@ -244,8 +266,9 @@ function askAdvisor(type) {
 const toldAll = (id) => list(readJson(path.join(STATE, id, 'all.json'))?.human);
 
 // Told up front, so that nobody spends a turn on measuring files or opens a long one in full by accident
-function sizeOf(rel) {
-  try { return ` (${fs.readFileSync(path.resolve(ROOT, rel), 'utf8').length.toLocaleString('en-US')} characters)`; } catch { return ''; }
+function sizeOf(p, rel) {
+  const text = readDoc(p, rel);
+  return text === null ? '' : ` (${text.length.toLocaleString('en-US')} characters)`;
 }
 
 // SubagentStart: everything about the job that is not in the staff file
@@ -255,7 +278,7 @@ function taskContext(type) {
   const { p, task: t, person } = work;
   const st = getTask(p.id, t.id);
   const before = p.flow.filter((x) => ancestors(p.flow, t.id).has(x.id)).map((x) =>
-    `- ${x.stage}, ${x.agent}: ${x.outputs.map((o) => `\`${o}\`${sizeOf(o)}`).join(', ')}${t.dependsOn.includes(x.id) && getTask(p.id, x.id).summary ? `\n  ${getTask(p.id, x.id).summary}` : ''}`);
+    `- ${x.stage}, ${x.agent}: ${x.outputs.map((o) => `\`${o}\`${sizeOf(p, o)}`).join(', ')}${t.dependsOn.includes(x.id) && getTask(p.id, x.id).summary ? `\n  ${getTask(p.id, x.id).summary}` : ''}`);
   const reviewed = list(t.reviews).map((r) => { const x = p.flow.find((y) => y.id === r); return `- **${r}** ${x.title} (${x.agent})\n${x.acceptance.map((c) => `  - ${c}`).join('\n')}`; });
   const changes = changesSince(p, t);
   // Small review findings do not send a plan back; the people who build get them as a list instead
@@ -277,7 +300,7 @@ function taskContext(type) {
     ...section('Your task is done when', t.acceptance.map((c, i) => `${i + 1}. ${c}`).join('\n')),
     ...section('Work you review, with the criteria it must meet', reviewed.join('\n')),
     ...section('You reviewed this before', changes && [
-      `- Read \`${changes}\` first: what changed in the documents since your last round. Open a full file only where a change leads you to it.`,
+      `- Read \`${changes}\` first, with the Read tool: what changed in the documents since your last round. Open a full file only where a change leads you to it.`,
       '- For code, the maker\'s notes name the files that changed.',
       '- Your last report is still in your output file. Edit it where the changes matter, and do not write it again.',
       '- Smaller findings of your last round that are still open go into `findings` again: the next person sees only this round.',
@@ -330,12 +353,10 @@ function validateResult(p, t, s, lastChance) {
   if (s.verdict === 'BLOCKED') need(list(s.questions).length > 0 && s.questions.every(isText), 'BLOCKED needs at least one question for the human');
   if (s.verdict === 'PASS' || s.verdict === 'REVISE') {
     for (const o of t.outputs) {
-      let size = 0;
-      try { size = fs.statSync(path.resolve(ROOT, o)).size; } catch {}
-      need(size > 0, `output ${o} is missing or empty`);
+      const chars = readDoc(p, o)?.length ?? 0;
+      need(chars > 0, `output ${o} is missing or empty`);
       // Asked for once and then let through: a long document is no reason to lose the work
-      if (p.limits && !lastChance && o.endsWith('.md') && size > 0) {
-        const chars = fs.readFileSync(path.resolve(ROOT, o), 'utf8').length;
+      if (p.limits && !lastChance && o.endsWith('.md')) {
         need(chars <= DOC_LIMIT[p.size], `${o} has ${chars} characters, the limit is ${DOC_LIMIT[p.size]}. Cut history, repetition and what no teammate needs`);
       }
     }

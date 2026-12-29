@@ -45,7 +45,7 @@ Every project passes every stage, in this order. The flow is data (`.claude/comp
 
 ## Memory Model
 
-- **`.claude/projects/<id>/`**: locked project, flow and human approvals. Written by hooks only.
+- **`.claude/projects/<id>/`**: locked project, flow and human approvals, and what each reviewer saw last (`seen/`, `changes/`). Written by hooks only.
 - **`.claude/memory/projects/<id>/`**: task states. Written by hooks and `scripts/company.js`. `all.json` holds what the human said to everyone (`tell <id> all`).
 - **`.claude/memory/long-term-memory.json`**: lessons, ADRs, conventions. Write with `node scripts/update-working-memory.js --ltm '{...}'`. `agents: [...]` and `tags: [...]` scope who receives an item. Company staff get only items scoped to `company` or to their own name.
 - **`.claude/memory/working-memory.json`**: signals of the Angular line. You are its only writer: `node scripts/update-working-memory.js '{"key":"value"}'`
