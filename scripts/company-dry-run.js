@@ -208,6 +208,13 @@ try {
   try {
     write('workspace/csv/project.json', JSON.stringify({ ...project, id: 'csv', target }));
     const ok = stop('co-project-manager', { signal: 'PROJECT_READY', projectId: 'csv' });
+    const hand = (signal) => hook('stop-gate.js', { hook_event_name: 'PreToolUse', tool_name: 'SubagentHandback', agent_id: 'a1', agent_type: 'co-project-manager', tool_input: { message: JSON.stringify(signal) } });
+    write('workspace/auto/project.json', JSON.stringify({ ...project, id: 'auto', goal: '' }));
+    const bad = hand({ signal: 'PROJECT_READY', projectId: 'auto' });
+    write('workspace/auto/project.json', JSON.stringify({ ...project, id: 'auto' }));
+    const good = hand({ signal: 'PROJECT_READY', projectId: 'auto' });
+    step(/goal is required/.test(bad.err) && good.code === 0 && company.load('auto'), 'in auto mode the project opens before the hand-back leaves, and a bad one is refused', good.err);
+    step(stop('co-project-manager', { signal: 'PROJECT_READY', projectId: 'auto' }).code === 0, 'and the stop afterwards does not refuse it');
     step(ok.code === 0 && company.load('csv').staff['backend-developer'].writes[0] === `${target}/`, 'developers get the target folder', ok.err);
   } finally { fs.rmSync(target, { recursive: true, force: true }); }
 
